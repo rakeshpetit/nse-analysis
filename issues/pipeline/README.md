@@ -22,3 +22,5 @@ Issues for the NSE data pipeline (`pipeline/`). Conventions are in [../README.md
 | 0016 | [ETF unit splits missing from NSE's list](0016-etf-unit-splits-missing.md) | AFK  | 0013                         |
 | 0017 | [Large dividends and deep-discount rights](0017-large-dividends-and-deep-discount-rights.md) | AFK  | 0013                         |
 | 0018 | [Market Cap Files and Issue Size](0018-market-cap-files.md)            | AFK  | 0011, 0012                   |
+| 0023 | [Keep whole PR Archives and load the Benchmark](0023-pr-archives-and-benchmark.md) | AFK  | 0018                         |
+| 0024 | [Factors for every Trading Day from 2026-10-01](0024-factors.md)       | AFK  | 0023                         |

@@ -5,16 +5,24 @@ Turns daily NSE bhavcopy files into a clean, split- and bonus-adjusted price his
 ## Sources
 
 **Raw File**:
-One daily NSE file under `files/` (a Bhavcopy or a Market Cap File), kept exactly as received. The pipeline only reads it.
+One daily NSE file under `files/` (a Bhavcopy or a PR Archive), kept exactly as received. The pipeline only reads it.
 _Avoid_: input file, data dump
 
 **Bhavcopy**:
 NSE's end-of-day summary of every instrument traded on one trading day, published in several layouts over the years.
 _Avoid_: daily report
 
+**PR Archive**:
+NSE's daily zip of end-of-day files for one Trading Day. It is kept whole, and the pipeline reads the members it needs straight from the zip. Its members include the Market Cap File, the Index Closes, the price-band hits and ETF prices.
+_Avoid_: PR file, PR zip, mcap zip
+
 **Market Cap File**:
-NSE's end-of-day list of every listed Security's Issue Size, close and Market Cap for one Trading Day.
-_Avoid_: MCAP file, PR file, shares file
+The member of a PR Archive listing every listed Security's Issue Size, close and Market Cap for that Trading Day.
+_Avoid_: MCAP file, shares file
+
+**Index Closes**:
+The rows of a PR Archive's price-data member that give each NSE index's open, high, low and close for that Trading Day.
+_Avoid_: index file, ind_close_all
 
 **Trading Day**:
 A date on which NSE held a trading session, including special sessions (e.g. Saturday Budget or Muhurat sessions). It is the date written inside the bhavcopy, not the date in the file name.
@@ -83,3 +91,49 @@ _Avoid_: anomaly, potential split
 **Review Decision**:
 A human ruling on a flagged case: add a missing Corporate Action, reject a wrong one, confirm a demerger's estimated factor, or dismiss a Suspected Break. Review Decisions are the only way a person changes pipeline output.
 _Avoid_: manual fix, override, correction
+
+## Screens
+
+**Screen**:
+A named rule for picking Securities on a Trading Day: which Securities it considers, which filters they must pass, and the Factor that ranks the survivors.
+_Avoid_: scan, strategy, model portfolio
+
+**Universe**:
+The Securities a Screen starts from before any filter: every EQ or BE Security that is in NSE's equity list and has a Daily Bar on that Trading Day. ETFs and other funds are not in it.
+_Avoid_: index (unless it really is an NSE index's constituents), market
+
+**Screen Result**:
+The Securities that pass a Screen on one Trading Day, ranked by its Factor. Each Trading Day has its own Screen Result, so two days can be compared to see which Securities joined or left.
+_Avoid_: output, picks, portfolio
+
+**Factor**:
+A number derived for one Security on one Trading Day from its own history (and the Benchmark's), used to rank or filter in a Screen. For example, 1-year Sharpe Return.
+_Avoid_: indicator, metric, signal
+
+**Lookback Window**:
+The calendar period a Factor covers, ending on a Trading Day. "1 year" starts at the last Trading Day on or before the same date a year earlier. A Security only has a Factor for a window if it traded before the window began and on nearly every Trading Day within it.
+_Avoid_: period (alone), N bars
+
+**Absolute Return**:
+The percentage change in a Security's Adjusted close over a Lookback Window. It counts price only, not dividends.
+_Avoid_: performance, total return
+
+**Volatility**:
+The annualised standard deviation of a Security's daily Adjusted close returns over a Lookback Window.
+_Avoid_: risk, standard deviation (alone)
+
+**Sharpe Return**:
+Absolute Return divided by Volatility over the same Lookback Window. No risk-free rate is subtracted.
+_Avoid_: Sharpe ratio (it isn't the textbook one)
+
+**Benchmark**:
+The NIFTY 50 index, whose daily closes come from the Index Closes, used to measure how a Security moves with the market.
+_Avoid_: market, index (alone)
+
+**Beta**:
+How much a Security's daily returns move with the Benchmark's daily returns over a Lookback Window. 1 means in step, below 1 means less.
+_Avoid_: correlation, market risk
+
+**Median Turnover**:
+A Security's median daily traded value in rupees over a Lookback Window. This is the liquidity filter.
+_Avoid_: volume (that means shares), liquidity (alone)
