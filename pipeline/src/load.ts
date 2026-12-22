@@ -118,6 +118,8 @@ interface Layout {
   columns: string[];
   /** Totals and heading lines are shorter than the other lines. */
   relaxColumns: boolean;
+  /** How many of the last `header` names a file may leave out. */
+  optionalTrailingHeaders?: number;
 }
 
 const BHAVCOPY: Layout = { table: "staged.bhavcopy_row", header: COLUMNS, columns: COLUMNS, relaxColumns: false };
@@ -127,6 +129,16 @@ const MARKET_CAP: Layout = {
   columns: MCAP_COLUMNS,
   relaxColumns: true,
 };
+/** The price-band member's header. Some archives have no `INDEX FLAG` column, so it may be missing. */
+const PRICE_BAND_COLUMNS = ["symbol", "series", "security", "high_low", "index_flag"];
+const PRICE_BAND: Layout = {
+  table: "staged.price_band_row",
+  header: ["symbol", "series", "security", "high/low", "index flag"],
+  columns: PRICE_BAND_COLUMNS,
+  relaxColumns: true,
+  optionalTrailingHeaders: 1,
+};
+
 const PRICE_DATA: Layout = {
   table: "staged.index_row",
   header: PRICE_DATA_COLUMNS,
@@ -145,7 +157,8 @@ function parseCsv(text: string, name: string, layout: Layout): CsvRecord[] {
 
   const [header, ...rows] = records;
   const names = header?.record.map((h) => h.trim().toLowerCase());
-  if (names?.join(",") !== layout.header.join(",")) {
+  const shortest = layout.header.length - (layout.optionalTrailingHeaders ?? 0);
+  if (!names || names.length < shortest || names.join(",") !== layout.header.slice(0, names.length).join(",")) {
     throw new Error(`${name}: unexpected header ${JSON.stringify(header?.record)}`);
   }
   return rows;
@@ -192,6 +205,7 @@ async function stageBhavcopy(db: Db, filesDir: string, relPath: string): Promise
 const MCAP_MEMBER = /^mcap\d{8}\.csv$/i;
 /** The price-data member is dated ddmmyy in 2024 and ddmmyyyy later. */
 const PRICE_DATA_MEMBER = /^pd(\d{2})(\d{2})(?:20)?(\d{2})\.csv$/i;
+const PRICE_BAND_MEMBER = /^bh(\d{2})(\d{2})(?:20)?(\d{2})\.csv$/i;
 
 /** The rows of the price-data member that are indices: flagged as one, with no symbol. */
 function indexRows(rows: CsvRecord[]): CsvRecord[] {
@@ -205,7 +219,7 @@ async function stagePrArchive(db: Db, filesDir: string, relPath: string): Promis
   const zip = await fs.readFile(path.join(filesDir, relPath));
   let members: [string, Uint8Array][];
   try {
-    members = Object.entries(unzipSync(zip, { filter: (m) => MCAP_MEMBER.test(m.name) || PRICE_DATA_MEMBER.test(m.name) }));
+    members = Object.entries(unzipSync(zip, { filter: (m) => MCAP_MEMBER.test(m.name) || PRICE_DATA_MEMBER.test(m.name) || PRICE_BAND_MEMBER.test(m.name) }));
   } catch (err) {
     throw new Error(`${relPath}: not a readable zip (${(err as Error).message})`);
   }
@@ -213,6 +227,15 @@ async function stagePrArchive(db: Db, filesDir: string, relPath: string): Promis
 
   const stagings = members.map<Staging>(([name, bytes]) => {
     const text = Buffer.from(bytes).toString("utf8");
+    const priceBand = PRICE_BAND_MEMBER.exec(name);
+    if (priceBand) {
+      const [, day, month, year] = priceBand;
+      return {
+        layout: PRICE_BAND,
+        rows: parseCsv(text, `${relPath}:${name}`, PRICE_BAND),
+        extra: { trade_date: { type: "date", value: `20${year}-${month}-${day}` } },
+      };
+    }
     const priceData = PRICE_DATA_MEMBER.exec(name);
     if (!priceData) return { layout: MARKET_CAP, rows: parseCsv(text, `${relPath}:${name}`, MARKET_CAP) };
     const [, day, month, year] = priceData;
@@ -223,6 +246,8 @@ async function stagePrArchive(db: Db, filesDir: string, relPath: string): Promis
       extra: { trade_date: { type: "date", value: `20${year}-${month}-${day}` } },
     };
   });
+  // An archive that loses its price-band member must not keep rows staged from an earlier load.
+  if (!stagings.some((s) => s.layout === PRICE_BAND)) stagings.push({ layout: PRICE_BAND, rows: [], extra: { trade_date: { type: "date", value: "1970-01-01" } } });
   return stageFile(db, relPath, stagings);
 }
 

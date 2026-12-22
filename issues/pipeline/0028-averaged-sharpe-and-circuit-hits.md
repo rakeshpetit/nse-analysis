@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: AFK
 blocked_by: ["0026"]
 ---
@@ -31,14 +31,18 @@ The member can be present but empty, as on 2026-01-12. That day adds no Circuit 
 
 ## Acceptance criteria
 
-- [ ] Hand-computed fixtures check each new Factor, including the average of the four Sharpe Returns
-- [ ] A Security with a null Sharpe Return for any of the four windows has a null Averaged Sharpe Return
-- [ ] Circuit Hit tests cover: an upper hit, a lower hit, a touch that closed away from the limit, a listed `L` that closed at its high, a listed close at its extreme on a 6.3% move, and an ex-date
-- [ ] The price-band member is read for both date styles, with and without `INDEX FLAG`
-- [ ] `review` lists Trading Days whose price-band member is missing or empty
-- [ ] The Factors from #0024 are unchanged
-- [ ] Report the time the Factor step takes on the real database, before and after, in the PR or commit
-- [ ] `pipeline/README.md` documents the new Factors and the Circuit Hit rule
+- [x] Hand-computed fixtures check each new Factor, including the average of the four Sharpe Returns
+- [x] A Security with a null Sharpe Return for any of the four windows has a null Averaged Sharpe Return
+- [x] Circuit Hit tests cover: an upper hit, a lower hit, a touch that closed away from the limit, a listed `L` that closed at its high, a listed close at its extreme on a 6.3% move, and an ex-date
+- [x] The price-band member is read for both date styles, with and without `INDEX FLAG`
+- [x] `review` lists Trading Days whose price-band member is missing or empty
+- [x] The Factors from #0024 are unchanged
+- [x] Report the time the Factor step takes on the real database, before and after, in the PR or commit
+- [x] `pipeline/README.md` documents the new Factors and the Circuit Hit rule
+
+## Result
+
+On the real database (22 Dec 2026): the Factor step takes about 26s, up from about 13s, since it now computes four windows instead of one. The latest day has 2,982 rows, 2,458 with a Circuit Hits count (max 88).
 
 ## Blocked by
 

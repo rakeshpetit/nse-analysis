@@ -35,6 +35,7 @@ const BENCHMARK = zigzag(1);
 interface Bar {
   close: number;
   high?: number;
+  low?: number;
   turnoverLacs?: number;
 }
 
@@ -52,6 +53,33 @@ const SECURITIES: Record<string, (day: string, i: number) => Bar | undefined> = 
   PATCHY: (_, i) => (i % 8 === 7 ? undefined : { close: 100 + (i % 2) }),
   GAPPY: (_, i) => (i % 20 === 19 ? undefined : { close: 100 + (i % 2) }),
   FUNDETF: () => ({ close: 50 }),
+  HITTER: (day) => HITTER_BARS[day] ?? { close: 100 },
+  SPLITHIT: (day) => (day < SPLIT_DAY ? { close: 200 } : day === SPLIT_DAY ? { close: 105 } : { close: 100 }),
+};
+
+/** NSE's price-band list: `H` or `L` for a Security on a day, as it lists them. */
+const LISTED: Record<string, { symbol: string; highLow: "H" | "L" }[]> = {
+  "2025-09-15": [{ symbol: "HITTER", highLow: "H" }],
+  "2026-02-10": [{ symbol: "HITTER", highLow: "H" }],
+  "2026-03-10": [{ symbol: "HITTER", highLow: "L" }],
+  "2026-04-10": [{ symbol: "HITTER", highLow: "H" }],
+  "2026-05-11": [{ symbol: "HITTER", highLow: "L" }],
+  "2026-06-10": [{ symbol: "HITTER", highLow: "H" }],
+  [SPLIT_DAY]: [{ symbol: "SPLITHIT", highLow: "H" }],
+};
+
+/**
+ * Bars of HITTER away from 100. Two Circuit Hits in the window: up 10% on 2026-02-10 and down 5% on
+ * 03-10. The rest don't count: a touch (04-10), a listed L that closed at its high (05-11), a move
+ * of 6.3% (06-10), and an upper hit before the window (2025-09-15).
+ */
+const HITTER_BARS: Record<string, Bar> = {
+  "2025-09-15": { close: 110 },
+  "2026-02-10": { close: 110 },
+  "2026-03-10": { close: 95 },
+  "2026-04-10": { close: 105, high: 107 },
+  "2026-05-11": { close: 106.3, low: 100 },
+  "2026-06-10": { close: 106.3 },
 };
 
 let t: TestDb;
@@ -66,7 +94,10 @@ beforeAll(async () => {
   };
   const companies = Object.keys(SECURITIES).filter((s) => s !== "FUNDETF");
   await write("equity-list/2026-10-09.csv", ["SYMBOL,NAME OF COMPANY", ...companies.map((s) => `${s},${s} Limited`)].join("\n"));
-  await write("corporate-actions/2026-10-09.json", JSON.stringify([{ symbol: "SPLIT", subject: "Split", exDate: "02-Mar-2026" }]));
+  await write("corporate-actions/2026-10-09.json", JSON.stringify([
+    { symbol: "SPLIT", subject: "Split", exDate: "02-Mar-2026" },
+    { symbol: "SPLITHIT", subject: "Split", exDate: "02-Mar-2026" },
+  ]));
   await write("action-interpretations.csv", "description,type,ratio,old_face_value,new_face_value,issue_price\nSplit,split,,10,5,\n");
 
   const bars = DAYS.flatMap((day, i) =>
@@ -79,17 +110,25 @@ beforeAll(async () => {
     `INSERT INTO staged.bhavcopy_row
        (source_file, line_number, symbol, series, date1, prev_close, open_price, high_price, low_price,
         last_price, close_price, avg_price, ttl_trd_qnty, turnover_lacs, no_of_trades)
-     SELECT 'bars.csv', n, symbol, 'EQ', to_char(day, 'DD-Mon-YYYY'), close, close, high, close,
+     SELECT 'bars.csv', n, symbol, 'EQ', to_char(day, 'DD-Mon-YYYY'), close, close, high, low,
             close, close, close, 1000, turnover, 10
-     FROM unnest($1::text[], $2::date[], $3::text[], $4::text[], $5::text[])
-       WITH ORDINALITY AS r(symbol, day, close, high, turnover, n)`,
+     FROM unnest($1::text[], $2::date[], $3::text[], $4::text[], $5::text[], $6::text[])
+       WITH ORDINALITY AS r(symbol, day, close, high, turnover, low, n)`,
     [
       bars.map((b) => b.symbol),
       bars.map((b) => b.day),
       bars.map((b) => String(b.close)),
       bars.map((b) => String(b.high ?? b.close)),
       bars.map((b) => String(b.turnoverLacs ?? 200)),
+      bars.map((b) => String(b.low ?? b.close)),
     ],
+  );
+  const listings = Object.entries(LISTED).flatMap(([day, rows]) => rows.map((r) => ({ day, ...r })));
+  await t.db.query(
+    `INSERT INTO staged.price_band_row (source_file, line_number, trade_date, symbol, series, high_low)
+     SELECT 'bands.csv', n, day, symbol, 'EQ', high_low
+     FROM unnest($1::date[], $2::text[], $3::text[]) WITH ORDINALITY AS r(day, symbol, high_low, n)`,
+    [listings.map((l) => l.day), listings.map((l) => l.symbol), listings.map((l) => l.highLow)],
   );
   await t.db.query(
     `INSERT INTO staged.index_row (source_file, line_number, trade_date, security, close_price)
@@ -111,7 +150,15 @@ interface Factors {
   absolute_return_1y: number | null;
   volatility_1y: number | null;
   sharpe_return_1y: number | null;
+  sharpe_return_9m: number | null;
+  sharpe_return_6m: number | null;
+  sharpe_return_3m: number | null;
+  averaged_sharpe_return: number | null;
   beta_1y: number | null;
+  circuit_hits_1y: number | null;
+  ma_20: number | null;
+  ma_50: number | null;
+  ma_100: number | null;
   ma_200: number | null;
   high_52w: number | null;
   median_turnover_1y: number | null;
@@ -132,6 +179,20 @@ const firstAndLast = async () =>
 const twiceReturn = () => ((1 - 0.02 ** 2) ** (RETURNS / 2) - 1) * 100;
 const twiceVolatility = () => 2 * Math.sqrt(RETURNS / (RETURNS - 1)) * Math.sqrt(252);
 
+/** Sharpe Return of a window's closes, with the sample standard deviation of its daily returns. */
+function sharpeOf(closes: number[]): number {
+  const returns = closes.slice(1).map((c, i) => c / closes[i]! - 1);
+  const mean = returns.reduce((a, r) => a + r, 0) / returns.length;
+  const variance = returns.reduce((a, r) => a + (r - mean) ** 2, 0) / (returns.length - 1);
+  return ((closes.at(-1)! / closes[0]! - 1) * 100) / (Math.sqrt(variance) * Math.sqrt(252) * 100);
+}
+const twiceSharpeFrom = (windowStart: string) =>
+  sharpeOf(zigzag(2).slice(DAYS.indexOf(windowStart), DAYS.indexOf(DAY) + 1));
+/** A year before DAY is 2025-10-05; 9, 6 and 3 months before are 2026-01-05, 04-05 and 07-05 (Sundays, so the Friday). */
+const NINE_MONTH_START = "2026-01-05";
+const SIX_MONTH_START = "2026-04-03";
+const THREE_MONTH_START = "2026-07-03";
+
 describe("build: Factors", () => {
   it("has a row for every Trading Day from 1 Oct 2026 to the latest, and none before", async () => {
     expect(await firstAndLast()).toEqual({ first: "2026-10-01", last: "2026-10-09", days: 7 });
@@ -144,6 +205,24 @@ describe("build: Factors", () => {
     expect(f.absolute_return_1y).toBeCloseTo(twiceReturn(), 8);
     expect(f.volatility_1y).toBeCloseTo(twiceVolatility(), 8);
     expect(f.sharpe_return_1y).toBeCloseTo(twiceReturn() / twiceVolatility(), 8);
+  });
+
+  it("computes Sharpe Return over 9, 6 and 3 month windows, and averages the four", async () => {
+    const f = await factors("TWICE");
+    const [nine, six, three] = [NINE_MONTH_START, SIX_MONTH_START, THREE_MONTH_START].map(twiceSharpeFrom);
+
+    expect(f.sharpe_return_9m).toBeCloseTo(nine!, 8);
+    expect(f.sharpe_return_6m).toBeCloseTo(six!, 8);
+    expect(f.sharpe_return_3m).toBeCloseTo(three!, 8);
+    expect(f.averaged_sharpe_return).toBeCloseTo((twiceReturn() / twiceVolatility() + nine! + six! + three!) / 4, 8);
+  });
+
+  it("has no Averaged Sharpe Return when any of the four windows lacks enough history", async () => {
+    // listed after the 6 month window started
+    const f = await factors("RECENT");
+
+    expect(f.sharpe_return_6m).toBeNull();
+    expect(f.averaged_sharpe_return).toBeNull();
   });
 
   it("shows no jump in the Factors for a split inside the window", async () => {
@@ -166,6 +245,32 @@ describe("build: Factors", () => {
     expect(f.ma_200).toBeCloseTo((150 * 100 + 50 * 200) / 200, 8);
     expect(f.high_52w).toBe(500); // the 900 is before the window
     expect(f.median_turnover_1y).toBe(25_000_000); // 250 lakhs
+  });
+
+  it("averages the last 20, 50 and 100 closes, and has none for a Security with fewer bars", async () => {
+    const steps = await factors("STEPS"); // 200 for the last 50 bars, 100 before
+    const recent = await factors("RECENT"); // listed in June: over 50 bars, under 100
+
+    expect(steps.ma_20).toBe(200);
+    expect(steps.ma_50).toBe(200);
+    expect(steps.ma_100).toBe(150);
+    expect(recent.ma_50).toBe(100);
+    expect(recent.ma_100).toBeNull();
+  });
+
+  it("counts Circuit Hits in the window: closed at the listed extreme, on a 2, 5, 10 or 20% move", async () => {
+    const f = await factors("HITTER");
+
+    expect(f.circuit_hits_1y).toBe(2);
+  });
+
+  it("measures a Circuit Hit's move on one share basis across an ex-date", async () => {
+    expect((await factors("SPLITHIT")).circuit_hits_1y).toBe(1); // +5% adjusted, -47.5% unadjusted
+    expect((await factors("TWICE")).circuit_hits_1y).toBe(0);
+  });
+
+  it("has no Circuit Hits count without enough history", async () => {
+    expect((await factors("RECENT")).circuit_hits_1y).toBeNull();
   });
 
   it("gives a recent listing no 1y Factors and no MA 200", async () => {

@@ -273,3 +273,22 @@ export function formatDaysWithoutBenchmark(days: string[]): string[] {
     ...days.map((d) => `  ${d}`),
   ];
 }
+
+/** Trading Days that have Daily Bars but no price-band lines: no PR Archive, or an empty or missing member. */
+export async function tradingDaysWithoutPriceBands(db: Db): Promise<string[]> {
+  const { rows } = await db.query<{ day: string }>(
+    `SELECT DISTINCT b.trade_date::text AS day
+     FROM core.daily_bar b
+     WHERE NOT EXISTS (SELECT 1 FROM staged.price_band_row p WHERE p.trade_date = b.trade_date)
+     ORDER BY day`,
+  );
+  return rows.map((r) => r.day);
+}
+
+export function formatDaysWithoutPriceBands(days: string[]): string[] {
+  if (days.length === 0) return [];
+  return [
+    `\nNo price bands, so no Circuit Hits (informational, no decision needed): ${days.length} Trading Day(s)`,
+    ...days.map((d) => `  ${d}`),
+  ];
+}

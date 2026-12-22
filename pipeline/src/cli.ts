@@ -12,10 +12,12 @@ import { load } from "./load";
 import { migrate } from "./migrate";
 import {
   formatDaysWithoutBenchmark,
+  formatDaysWithoutPriceBands,
   formatMarketCapMismatches,
   marketCapMismatches,
   review,
   tradingDaysWithoutBenchmark,
+  tradingDaysWithoutPriceBands,
 } from "./review";
 
 /** Downloads new Raw Files and today's Reference Snapshots; prints what happened and returns whether all went well. */
@@ -86,6 +88,7 @@ const commands = {
     const informationLines = [
       ...formatMarketCapMismatches(await marketCapMismatches(db)),
       ...formatDaysWithoutBenchmark(await tradingDaysWithoutBenchmark(db)),
+      ...formatDaysWithoutPriceBands(await tradingDaysWithoutPriceBands(db)),
     ];
     if (items.length === 0) console.log("Nothing to review");
     else console.log(`${items.length} open item(s):`);

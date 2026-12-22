@@ -132,7 +132,7 @@ It also fills `core.benchmark_close`, one close per Trading Day, from the index 
 Our Market Cap is Issue Size × our unadjusted close. `yarn review` lists the Security-days where that
 differs from the file's by more than 0.5% of the file's figure (`marketCapMismatches`), showing only the
 worst 20 when there are more. It then lists the Trading Days that have Daily Bars but no Benchmark
-close. Both are informational: no Review Decision is needed.
+close, and those with no price-band lines (see Factors). All are informational: no Review Decision is needed.
 
 ```sql
 SELECT symbol, trade_date, issue_size FROM core.issue_size ORDER BY trade_date DESC, symbol LIMIT 10;
@@ -311,12 +311,24 @@ returns are those dated after its first day.
 | `volatility_1y` | Sample standard deviation of the window's daily returns × √252, as a % |
 | `sharpe_return_1y` | `absolute_return_1y` ÷ `volatility_1y`, no risk-free rate |
 | `beta_1y` | Covariance of the Security's and Benchmark's returns ÷ the Benchmark's variance. Both returns run between consecutive days on which both have a close |
-| `ma_200` | Mean of the Security's last 200 closes, ending on the day |
+| `sharpe_return_9m`, `_6m`, `_3m` | As `sharpe_return_1y`, over a 9, 6 or 3 month Lookback Window |
+| `averaged_sharpe_return` | (`sharpe_return_1y` + 9m + 6m + 3m) ÷ 4. NULL if any of the four is NULL |
+| `circuit_hits_1y` | Circuit Hits in the 1y window, upper and lower together (see below) |
+| `ma_20`, `ma_50`, `ma_100`, `ma_200` | Mean of the Security's last N closes, ending on the day |
 | `high_52w` | Highest intraday high in the window |
 | `median_turnover_1y` | Median daily traded value in the window, in rupees |
 
-The 1y columns (all but `ma_200`) are NULL unless the Security has a Daily Bar before the window starts
-and on at least 90% of its Trading Days. `ma_200` is NULL with fewer than 200 bars.
+The window columns (all but the `ma_` ones) are NULL unless the Security has a Daily Bar before that
+window starts and on at least 90% of its Trading Days, judged for each window separately. An `ma_N`
+is NULL with fewer than N bars.
+
+**Circuit Hits.** `load` stages the price-band member of each PR Archive (`bh<date>.csv`, dated ddmmyy
+or ddmmyyyy; some have an `INDEX FLAG` column, some don't) in `staged.price_band_row`. A Security has a
+Circuit Hit on a Trading Day when NSE lists it there as `H` or `L` in the same Series, it closed at that
+extreme (close = high for `H`, close = low for `L`), and its move from the previous close is within 0.12
+percentage points of 2, 5, 10 or 20%. The move uses Adjusted closes, so an ex-date doesn't distort it.
+NSE's list alone isn't used because it counts touches and sometimes contradicts the prices. A day whose
+member is missing or empty adds no hits, and `yarn review` lists it as information.
 
 Each row also carries that day's Adjusted `close` and `series`, and `in_universe`: whether the Security
 is in NSE's equity list (it has a `core.security_name`), which keeps ETFs and other funds out. The
