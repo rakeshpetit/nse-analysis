@@ -28,6 +28,8 @@ Known difference, to record in `pipeline/README.md`: momo's Sharpe Based Momentu
 
 Already known (12 Nov 2026): momo's "Sharpe return" is Absolute Return ÷ Volatility with no risk-free rate. For example, CUPID: 568.17 / 58.29 = 9.75.
 
+Seen while building #0024: for that day ours is 588.54 / 58.54 = 10.05. Our window starts on 12 Nov 2025 (close 55.886); momo's return matches a start on 13 Nov 2025 (close 57.592 gives 568.15).
+
 ## Acceptance criteria
 
 - [ ] The three Screens from #0025 and #0026 compared on one shared Trading Day

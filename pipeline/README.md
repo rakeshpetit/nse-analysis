@@ -22,7 +22,7 @@ Run from `pipeline/`:
 | `yarn migrate` | Applies `migrations/NNNN_*.sql` in order; already-applied files are skipped.                       |
 | `yarn fetch`   | Brings `files/` and `reference/` up to date from NSE (see "Fetch"). Needs no database.           |
 | `yarn load`    | Raw Files dated on/after the start date (2024-09-01) → `staged.bhavcopy_row`; PR Archives → `staged.mcap_row` and `staged.index_row`. Safe to re-run. |
-| `yarn build`   | `staged.bhavcopy_row` → `core.security`, its symbol history and current name (`core.security_name`), then `core.daily_bar` (EQ/BE only, typed, unadjusted) plus `core.daily_bar_flag` (Quality Flags), then `adjusted.*` from Daily Bars and Corporate Actions, `core.issue_size` from the Market Cap Files and `core.benchmark_close` from the Index Closes. All rebuilt from scratch. Fails if Raw Files disagree on a Trading Day; lists Corporate Actions it had to skip. |
+| `yarn build`   | `staged.bhavcopy_row` → `core.security`, its symbol history and current name (`core.security_name`), then `core.daily_bar` (EQ/BE only, typed, unadjusted) plus `core.daily_bar_flag` (Quality Flags), then `adjusted.*` from Daily Bars and Corporate Actions, `core.issue_size` from the Market Cap Files and `core.benchmark_close` from the Index Closes, then the Factors in `adjusted.screen_factor`. All rebuilt from scratch. Fails if Raw Files disagree on a Trading Day; lists Corporate Actions it had to skip. |
 | `yarn review`  | Lists every open review item from the last `build` (see "Review queue"), then Market Cap mismatches and Trading Days with no Benchmark close (see "PR Archives"). Read-only. |
 | `yarn daily`   | `fetch` → `load` → `build` → `review`, then a short summary (see "Daily run"). Run `yarn migrate` first. |
 | `yarn test`    | vitest. Needs a local Postgres; each test file creates and drops its own database.                 |
@@ -293,6 +293,38 @@ Interpretation(s)`, and is returned as `rejectedInterpretations` and listed by `
 ```sql
 SELECT trade_date, close, factor FROM adjusted.daily_bar WHERE symbol = 'RELIANCE' ORDER BY trade_date;
 SELECT * FROM adjusted.adjustment_factor ORDER BY symbol, ex_date;
+```
+
+## Factors
+
+`build` fills `adjusted.screen_factor`: one row per Security and Trading Day it traded on, from
+`FACTOR_START_DATE` (`src/config.ts`: 2026-10-01) to the latest (ADR 0005). Nothing ranks or filters
+here. Every Factor uses Adjusted Prices, so it measures price only, not dividends.
+
+A 1y Lookback Window starts at the last Trading Day on or before the same date a year earlier and ends
+on the row's day. A daily return is the change from the Security's previous Daily Bar; the window's
+returns are those dated after its first day.
+
+| Column | Definition |
+| --- | --- |
+| `absolute_return_1y` | % change from the close on the window's first day (or the last one before it) to the day's close |
+| `volatility_1y` | Sample standard deviation of the window's daily returns × √252, as a % |
+| `sharpe_return_1y` | `absolute_return_1y` ÷ `volatility_1y`, no risk-free rate |
+| `beta_1y` | Covariance of the Security's and Benchmark's returns ÷ the Benchmark's variance. Both returns run between consecutive days on which both have a close |
+| `ma_200` | Mean of the Security's last 200 closes, ending on the day |
+| `high_52w` | Highest intraday high in the window |
+| `median_turnover_1y` | Median daily traded value in the window, in rupees |
+
+The 1y columns (all but `ma_200`) are NULL unless the Security has a Daily Bar before the window starts
+and on at least 90% of its Trading Days. `ma_200` is NULL with fewer than 200 bars.
+
+Each row also carries that day's Adjusted `close` and `series`, and `in_universe`: whether the Security
+is in NSE's equity list (it has a `core.security_name`), which keeps ETFs and other funds out. The
+newest list is used for every day.
+
+```sql
+SELECT symbol, sharpe_return_1y, beta_1y FROM adjusted.screen_factor
+WHERE trade_date = '2026-11-12' AND in_universe ORDER BY sharpe_return_1y DESC NULLS LAST LIMIT 30;
 ```
 
 ## Review queue

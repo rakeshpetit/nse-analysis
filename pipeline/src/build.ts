@@ -7,13 +7,16 @@ import {
   type RejectedInterpretation,
   type SkippedAction,
 } from "./adjustments";
-import { BENCHMARK_INDEX_NAME, JUMP_THRESHOLD } from "./config";
+import { BENCHMARK_INDEX_NAME, FACTOR_START_DATE, JUMP_THRESHOLD } from "./config";
 import { assertAddedActionsApply, dismissBreaks, loadDecisions } from "./decisions";
 import { dropEmptySecurities, loadEquityNames, loadSecurities, loadSymbolChanges, writeSecurities, writeSecurityNames } from "./securities";
 import { withTransaction, type Db } from "./db";
+import { buildScreenFactors } from "./screenFactors";
 
 export interface BuildOptions {
   startDate: string;
+  /** The first Trading Day that gets Factors. Defaults to the configured date. */
+  factorStartDate?: string;
   /** Directory holding `corporate-actions/*.json` and `action-interpretations.csv`. Without it nothing is adjusted. */
   referenceDir?: string;
   /** Move (as a fraction) beyond which an unexplained price change is a Suspected Break. Defaults to the configured threshold. */
@@ -407,6 +410,7 @@ export async function build(db: Db, opts: BuildOptions): Promise<BuildResult> {
     }
     await assertAddedActionsApply(client, decisions.filter((d) => d.kind === "add_action"), securities);
     await buildAdjusted(client, plan);
+    await buildScreenFactors(client, opts.factorStartDate ?? FACTOR_START_DATE);
     await flagPrevClose(client);
     await buildReviewLeads(client, opts.jumpThreshold ?? JUMP_THRESHOLD);
     await dismissBreaks(client, decisions.filter((d) => d.kind === "dismiss_break"), securities);
