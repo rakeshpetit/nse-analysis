@@ -151,7 +151,8 @@ export interface ScreenedSecurity {
   /** Market Cap in ₹ crore; null when no Issue Size is known by that day. */
   marketCapCr: number | null;
   absoluteReturn: number;
-  sharpeReturn: number;
+  /** Null when the Volatility is zero. */
+  sharpeReturn: number | null;
   beta: number | null;
   volatility: number;
   ma200: number | null;
@@ -170,6 +171,8 @@ export interface ScreenResult {
 
 const RANKING_COLUMNS: Record<RankingFactor, string> = {
   sharpeReturn: "sharpe_return_1y",
+  volatility: "volatility_1y",
+  beta: "beta_1y",
 };
 
 /**

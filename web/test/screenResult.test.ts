@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { openDb, screenResult } from "../app/data.server";
-import { SHARPE_MOMENTUM } from "../app/screens";
+import { LOW_BETA, LOW_VOLATILITY, SHARPE_MOMENTUM, type Screen } from "../app/screens";
 import {
   createTestDb,
   seedBar,
@@ -37,8 +37,8 @@ async function seed(factor: Omit<SeedFactor, "date"> & { date?: string }) {
   await seedFactor(t.writer, { ...rest, date });
 }
 
-async function passing(date?: string) {
-  const result = await screenResult(db, SHARPE_MOMENTUM, date);
+async function passing(screen: Screen = SHARPE_MOMENTUM) {
+  const result = await screenResult(db, screen);
   return result!.securities.map((s) => s.symbol);
 }
 
@@ -129,5 +129,71 @@ describe("screenResult", () => {
 
   it("has no Trading Days before any Factors are built", async () => {
     expect(await screenResult(db, SHARPE_MOMENTUM)).toEqual({ tradingDays: [], tradeDate: null, securities: [] });
+  });
+});
+
+describe("Low Volatility", () => {
+  it("ranks by Volatility, lowest first, ties by symbol", async () => {
+    await seed({ id: "WILD", volatility: 40 });
+    await seed({ id: "CALM_B", volatility: 5 });
+    await seed({ id: "CALM_A", volatility: 5 });
+
+    expect(await passing(LOW_VOLATILITY)).toEqual(["CALM_A", "CALM_B", "WILD"]);
+  });
+
+  it.each([
+    ["outside the Universe, as an ETF is", { inUniverse: false }],
+    ["in Series SM", { series: "SM" }],
+    ["with a Median Turnover under ₹1 crore", { medianTurnover: 9_999_999 }],
+    ["with no Volatility", { volatility: null }],
+  ])("excludes a Security %s", async (_, failing) => {
+    await seed({ id: "PASSES" });
+    await seed({ id: "FAILS", ...failing });
+
+    expect(await passing(LOW_VOLATILITY)).toEqual(["PASSES"]);
+  });
+
+  it("has no return, MA 200 or 52-week-high filter, and takes Series BE", async () => {
+    await seed({ id: "FALLEN", series: "BE", absoluteReturn: -50, ma200: 200, high52w: 300 });
+
+    expect(await passing(LOW_VOLATILITY)).toEqual(["FALLEN"]);
+  });
+
+  it("keeps a Security whose price never moved, which has no Sharpe Return", async () => {
+    await seed({ id: "FLAT", volatility: 0, sharpeReturn: null, absoluteReturn: 0 });
+
+    const { securities } = (await screenResult(db, LOW_VOLATILITY))!;
+
+    expect(securities).toMatchObject([{ symbol: "FLAT", volatility: 0, sharpeReturn: null }]);
+  });
+});
+
+describe("Low Beta", () => {
+  it("ranks by Beta, lowest first, ties by symbol", async () => {
+    await seed({ id: "HIGH", beta: 1.5 });
+    await seed({ id: "INVERSE", beta: -0.2 });
+    await seed({ id: "STEADY_B", beta: 0.5 });
+    await seed({ id: "STEADY_A", beta: 0.5 });
+
+    expect(await passing(LOW_BETA)).toEqual(["INVERSE", "STEADY_A", "STEADY_B", "HIGH"]);
+  });
+
+  it.each([
+    ["outside the Universe", { inUniverse: false }],
+    ["in Series BE", { series: "BE" }],
+    ["with a Median Turnover under ₹1 crore", { medianTurnover: 9_999_999 }],
+    ["closing at its MA 200", { ma200: 100 }],
+    ["with no Beta", { beta: null }],
+  ])("excludes a Security %s", async (_, failing) => {
+    await seed({ id: "PASSES" });
+    await seed({ id: "FAILS", ...failing });
+
+    expect(await passing(LOW_BETA)).toEqual(["PASSES"]);
+  });
+
+  it("has no return or 52-week-high filter", async () => {
+    await seed({ id: "FALLEN", absoluteReturn: -50, high52w: 300 });
+
+    expect(await passing(LOW_BETA)).toEqual(["FALLEN"]);
   });
 });
