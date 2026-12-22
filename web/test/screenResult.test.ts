@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { openDb, screenResult } from "../app/data.server";
-import { LOW_BETA, LOW_VOLATILITY, SHARPE_MOMENTUM, type Screen } from "../app/screens";
+import { AVERAGED_SHARPE_MOMENTUM, LOW_BETA, LOW_VOLATILITY, SHARPE_MOMENTUM, type Screen } from "../app/screens";
 import {
   createTestDb,
   seedBar,
@@ -66,6 +66,8 @@ describe("screenResult", () => {
       volatility: 10,
       ma200: 90,
       close: 100,
+      averagedSharpeReturn: 2,
+      circuitHits: 0,
     });
     expect(securities[1]).toMatchObject({ rank: 2, symbol: "TIE_B", name: "TIE_B", marketCapCr: null });
     expect(securities[32]).toMatchObject({ rank: 33, symbol: "LOW" });
@@ -195,5 +197,43 @@ describe("Low Beta", () => {
     await seed({ id: "FALLEN", absoluteReturn: -50, high52w: 300 });
 
     expect(await passing(LOW_BETA)).toEqual(["FALLEN"]);
+  });
+});
+
+describe("Averaged Sharpe Momentum", () => {
+  it("ranks by Averaged Sharpe Return, highest first, ties by symbol", async () => {
+    await seed({ id: "SPIKE", sharpeReturn: 9, averagedSharpeReturn: 1 });
+    await seed({ id: "STEADY_B", sharpeReturn: 2, averagedSharpeReturn: 3 });
+    await seed({ id: "STEADY_A", sharpeReturn: 2, averagedSharpeReturn: 3 });
+
+    expect(await passing(AVERAGED_SHARPE_MOMENTUM)).toEqual(["STEADY_A", "STEADY_B", "SPIKE"]);
+  });
+
+  it("passes a Security with 20 Circuit Hits but not one with 21", async () => {
+    await seed({ id: "TWENTY", circuitHits: 20 });
+    await seed({ id: "TWENTY_ONE", circuitHits: 21 });
+
+    expect(await passing(AVERAGED_SHARPE_MOMENTUM)).toEqual(["TWENTY"]);
+  });
+
+  it.each([
+    ["with no Averaged Sharpe Return", { averagedSharpeReturn: null }],
+    ["outside the Universe", { inUniverse: false }],
+    ["in Series SM", { series: "SM" }],
+    ["with a Median Turnover under ₹1 crore", { medianTurnover: 9_999_999 }],
+    ["with an Absolute Return under 6.5%", { absoluteReturn: 6.49 }],
+    ["closing at its MA 200", { ma200: 100 }],
+    ["more than 25% below its 52-week high", { high52w: 134 }],
+  ])("excludes a Security %s", async (_, failing) => {
+    await seed({ id: "PASSES" });
+    await seed({ id: "FAILS", ...failing });
+
+    expect(await passing(AVERAGED_SHARPE_MOMENTUM)).toEqual(["PASSES"]);
+  });
+
+  it("leaves Sharpe Based Momentum without a Circuit Hit or Averaged Sharpe Return filter", async () => {
+    await seed({ id: "A", circuitHits: 21, averagedSharpeReturn: null });
+
+    expect(await passing(SHARPE_MOMENTUM)).toEqual(["A"]);
   });
 });

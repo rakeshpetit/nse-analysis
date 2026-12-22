@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: AFK
 blocked_by: ["0026", "0028"]
 ---
@@ -18,11 +18,15 @@ Everything else (header, Trading Day selector, top N, row links, empty state) is
 
 ## Acceptance criteria
 
-- [ ] `/screens` lists all four Screens
-- [ ] The page shows the top 30 and the passing count for the chosen Trading Day
-- [ ] A Security with 20 Circuit Hits passes and one with 21 doesn't
-- [ ] Data-access tests cover the Circuit Hit filter, the null case, and the ranking and tie-break
-- [ ] The other three Screens' filters, ranking and columns are unchanged
+- [x] `/screens` lists all four Screens
+- [x] The page shows the top 30 and the passing count for the chosen Trading Day
+- [x] A Security with 20 Circuit Hits passes and one with 21 doesn't
+- [x] Data-access tests cover the Circuit Hit filter, the null case, and the ranking and tie-break
+- [x] The other three Screens' filters, ranking and columns are unchanged
+
+## Result
+
+On the real database, 346 Securities pass on the latest Trading Day (22 Dec 2026).
 
 ## Blocked by
 

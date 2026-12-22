@@ -1,5 +1,5 @@
 /** The Factors a Screen can rank by. */
-export type RankingFactor = "sharpeReturn" | "volatility" | "beta";
+export type RankingFactor = "sharpeReturn" | "averagedSharpeReturn" | "volatility" | "beta";
 
 export interface Screen {
   slug: string;
@@ -11,6 +11,7 @@ export interface Screen {
   minAbsoluteReturn?: number;
   aboveMa200?: boolean;
   minShareOf52wHigh?: number;
+  maxCircuitHits?: number;
   rankBy: RankingFactor;
   direction: "highestFirst" | "lowestFirst";
 }
@@ -25,6 +26,14 @@ export const SHARPE_MOMENTUM: Screen = {
   minShareOf52wHigh: 0.75,
   rankBy: "sharpeReturn",
   direction: "highestFirst",
+};
+
+export const AVERAGED_SHARPE_MOMENTUM: Screen = {
+  ...SHARPE_MOMENTUM,
+  slug: "averaged-sharpe-momentum",
+  name: "Averaged Sharpe Momentum",
+  maxCircuitHits: 20,
+  rankBy: "averagedSharpeReturn",
 };
 
 export const LOW_VOLATILITY: Screen = {
@@ -46,7 +55,7 @@ export const LOW_BETA: Screen = {
   direction: "lowestFirst",
 };
 
-export const SCREENS: Screen[] = [SHARPE_MOMENTUM, LOW_VOLATILITY, LOW_BETA];
+export const SCREENS: Screen[] = [SHARPE_MOMENTUM, AVERAGED_SHARPE_MOMENTUM, LOW_VOLATILITY, LOW_BETA];
 
 /** How many Securities of a Screen Result a page shows. */
 export const SCREEN_SHOWN_COUNT = 30;

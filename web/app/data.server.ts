@@ -158,6 +158,9 @@ export interface ScreenedSecurity {
   ma200: number | null;
   /** Adjusted close. */
   close: number;
+  averagedSharpeReturn: number | null;
+  /** Circuit Hits over 1y. */
+  circuitHits: number | null;
 }
 
 export interface ScreenResult {
@@ -171,6 +174,7 @@ export interface ScreenResult {
 
 const RANKING_COLUMNS: Record<RankingFactor, string> = {
   sharpeReturn: "sharpe_return_1y",
+  averagedSharpeReturn: "averaged_sharpe_return",
   volatility: "volatility_1y",
   beta: "beta_1y",
 };
@@ -201,7 +205,9 @@ export async function screenResult(db: Db, screen: Screen, date?: string): Promi
             f.beta_1y AS beta,
             f.volatility_1y AS volatility,
             f.ma_200 AS ma200,
-            f.close::float8 AS close
+            f.close::float8 AS close,
+            f.averaged_sharpe_return AS "averagedSharpeReturn",
+            f.circuit_hits_1y AS "circuitHits"
      FROM adjusted.screen_factor f
      JOIN core.daily_bar b ON b.security_id = f.security_id AND b.trade_date = f.trade_date
      LEFT JOIN LATERAL (
@@ -218,6 +224,7 @@ export async function screenResult(db: Db, screen: Screen, date?: string): Promi
        AND ($4::float8 IS NULL OR f.absolute_return_1y >= $4)
        AND (NOT $5 OR f.close > f.ma_200)
        AND ($6::float8 IS NULL OR f.close >= $6 * f.high_52w)
+       AND ($7::int IS NULL OR f.circuit_hits_1y <= $7)
      ORDER BY ${rankBy} ${order}, COALESCE(s.symbol, f.symbol)`,
     [
       tradeDate,
@@ -226,6 +233,7 @@ export async function screenResult(db: Db, screen: Screen, date?: string): Promi
       screen.minAbsoluteReturn ?? null,
       screen.aboveMa200 ?? false,
       screen.minShareOf52wHigh ?? null,
+      screen.maxCircuitHits ?? null,
     ],
   );
 

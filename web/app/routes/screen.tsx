@@ -15,6 +15,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 
   return {
     name: screen.name,
+    showsAveragedColumns: screen.rankBy === "averagedSharpeReturn",
     tradingDays: result.tradingDays,
     tradeDate: result.tradeDate,
     passingCount: result.securities.length,
@@ -27,7 +28,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export default function ScreenPage({ loaderData }: Route.ComponentProps) {
-  const { name, tradingDays, tradeDate, passingCount, securities } = loaderData;
+  const { name, showsAveragedColumns, tradingDays, tradeDate, passingCount, securities } = loaderData;
   const submit = useSubmit();
 
   return (
@@ -73,11 +74,13 @@ export default function ScreenPage({ loaderData }: Route.ComponentProps) {
                   <th>Series</th>
                   <th className={styles.num}>Market Cap</th>
                   <th className={styles.num}>Absolute Return 1y</th>
+                  {showsAveragedColumns && <th className={styles.num}>Averaged Sharpe Return</th>}
                   <th className={styles.num}>Sharpe Return 1y</th>
                   <th className={styles.num}>Beta</th>
                   <th className={styles.num}>Volatility 1y</th>
                   <th className={styles.num}>MA 200</th>
                   <th className={styles.num}>Close</th>
+                  {showsAveragedColumns && <th className={styles.num}>Circuit Hits 1y</th>}
                 </tr>
               </thead>
               <tbody>
@@ -93,11 +96,13 @@ export default function ScreenPage({ loaderData }: Route.ComponentProps) {
                     <td>{s.series}</td>
                     <td className={styles.num}>{s.marketCapCr === null ? "–" : formatCrore(s.marketCapCr)}</td>
                     <td className={styles.num}>{formatPercent(s.absoluteReturn)}</td>
+                    {showsAveragedColumns && <td className={styles.num}>{formatRatio(s.averagedSharpeReturn)}</td>}
                     <td className={styles.num}>{formatRatio(s.sharpeReturn)}</td>
                     <td className={styles.num}>{formatRatio(s.beta)}</td>
                     <td className={styles.num}>{formatPercent(s.volatility)}</td>
                     <td className={styles.num}>{s.ma200 === null ? "–" : formatPrice(s.ma200)}</td>
                     <td className={styles.num}>{formatPrice(s.close)}</td>
+                    {showsAveragedColumns && <td className={styles.num}>{s.circuitHits ?? "–"}</td>}
                   </tr>
                 ))}
               </tbody>
