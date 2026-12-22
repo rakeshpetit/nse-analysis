@@ -5,4 +5,5 @@ export default [
   route("companies/:symbol", "routes/company.tsx"),
   route("screens", "routes/screens.tsx"),
   route("screens/:slug", "routes/screen.tsx"),
+  route("market-health", "routes/market-health.tsx"),
 ] satisfies RouteConfig;

@@ -23,35 +23,21 @@ export function PriceChart({ bars }: { bars: PriceBar[] }) {
     let cancelled = false;
 
     // Loaded here so the server render never touches the DOM-only charting library.
-    import("lightweight-charts").then(({ createChart, LineSeries, HistogramSeries, ColorType }) => {
+    Promise.all([import("lightweight-charts"), import("./chartTheme")]).then(([library, theme]) => {
       if (cancelled) return;
-      const css = getComputedStyle(document.documentElement);
-      const colors = () => ({
-        muted: css.getPropertyValue("--muted").trim(),
-        line: css.getPropertyValue("--line").trim(),
-        accent: css.getPropertyValue("--accent").trim(),
-        volume: css.getPropertyValue("--volume").trim(),
-      });
-      const layoutOptions = () => {
-        const c = colors();
-        return {
-          layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: c.muted },
-          grid: { vertLines: { color: c.line }, horzLines: { color: c.line } },
-          rightPriceScale: { borderColor: c.line },
-          timeScale: { borderColor: c.line },
-        };
-      };
+      const { createChart, LineSeries, HistogramSeries } = library;
+      const { chartLayoutOptions, cssColor, onColorSchemeChange } = theme;
 
-      const chart = createChart(el, { ...layoutOptions(), autoSize: true });
+      const chart = createChart(el, { ...chartLayoutOptions(), autoSize: true });
       const series = chart.addSeries(LineSeries, {
-        color: colors().accent,
+        color: cssColor("--accent"),
         lineWidth: 2,
         priceFormat: { type: "price", precision: 2, minMove: 0.01 },
       });
       series.setData(bars.map((b) => ({ time: b.date, value: b.close })));
       const volume = chart.addSeries(
         HistogramSeries,
-        { color: colors().volume, priceFormat: { type: "volume" }, priceLineVisible: false },
+        { color: cssColor("--volume"), priceFormat: { type: "volume" }, priceLineVisible: false },
         VOLUME_PANE,
       );
       volume.setData(bars.map((b) => ({ time: b.date, value: b.volume })));
@@ -66,15 +52,13 @@ export function PriceChart({ bars }: { bars: PriceBar[] }) {
         setHovered({ bar, left: Math.max(0, Math.min(param.point.x + TOOLTIP_GAP_PX, furthestLeft)) });
       });
 
-      const scheme = window.matchMedia("(prefers-color-scheme: dark)");
-      const restyle = () => {
-        chart.applyOptions(layoutOptions());
-        series.applyOptions({ color: colors().accent });
-        volume.applyOptions({ color: colors().volume });
-      };
-      scheme.addEventListener("change", restyle);
+      const stopRestyling = onColorSchemeChange(() => {
+        chart.applyOptions(chartLayoutOptions());
+        series.applyOptions({ color: cssColor("--accent") });
+        volume.applyOptions({ color: cssColor("--volume") });
+      });
       dispose = () => {
-        scheme.removeEventListener("change", restyle);
+        stopRestyling();
         chart.remove();
       };
     }).catch((error: unknown) => console.error("Could not load the chart", error));

@@ -1,0 +1,60 @@
+.title {
+  font-size: 1rem;
+  margin: 2rem 0 0.25rem;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-right: 0.375rem;
+  border-radius: 2px;
+}
+
+.wrap {
+  position: relative;
+}
+
+.chart {
+  height: 18rem;
+}
+
+.tooltip {
+  position: absolute;
+  top: 0.5rem;
+  z-index: 3;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.tooltip dt {
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.tooltip dd {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+}
+
+.tooltip span {
+  color: var(--muted);
+}

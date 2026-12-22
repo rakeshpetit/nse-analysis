@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: AFK
 blocked_by: ["0025", "0028"]
 ---
@@ -33,12 +33,12 @@ The web derives the measures from the Factors when the page is asked for, as it 
 
 ## Acceptance criteria
 
-- [ ] The home page links to `/market-health`
-- [ ] The page shows the latest day's measures and three charts, and the ranges change all three
-- [ ] Data-access tests (real Postgres) cover each measure, an unchanged Security, null averages and returns, and an illiquid Security and an ETF being left out
-- [ ] A stock split does not count as a decline
-- [ ] The page loads in under a second on the real database over the 1Y range
-- [ ] `web/README.md` describes the page and its known limit
+- [x] The home page links to `/market-health`
+- [x] The page shows the latest day's measures and three charts, and the ranges change all three
+- [x] Data-access tests (real Postgres) cover each measure, an unchanged Security, null averages and returns, and an illiquid Security and an ETF being left out
+- [x] A stock split does not count as a decline
+- [x] The page loads in under a second on the real database over the 1Y range
+- [x] `web/README.md` describes the page and its known limit
 
 ## Out of scope
 

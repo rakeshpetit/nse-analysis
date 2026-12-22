@@ -19,7 +19,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
     <main className="page">
       <h1>Top 30 Securities</h1>
       <p>
-        <Link to="/screens">Screens</Link>
+        <Link to="/screens">Screens</Link> · <Link to="/market-health">Market Health</Link>
       </p>
       {securities.length === 0 ? (
         <p>

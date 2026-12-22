@@ -239,3 +239,68 @@ export async function screenResult(db: Db, screen: Screen, date?: string): Promi
 
   return { tradingDays, tradeDate, securities: rows.map((r, i) => ({ rank: i + 1, ...r })) };
 }
+
+export interface MarketHealthDay {
+  /** Trading Day, YYYY-MM-DD. */
+  date: string;
+  /** How many Securities the day's measures cover. */
+  securityCount: number;
+  /** Percent of Securities with that average whose close is above it; null when none has it. */
+  pctAboveMa20: number | null;
+  pctAboveMa50: number | null;
+  pctAboveMa100: number | null;
+  pctAboveMa200: number | null;
+  advances: number;
+  declines: number;
+  /** Percent of Securities with an Absolute Return 1y that is above zero; null when none has one. */
+  pctPositiveReturn: number | null;
+}
+
+export interface MarketHealth {
+  /** Every Trading Day with Factors in the range, oldest first. */
+  days: MarketHealthDay[];
+}
+
+/** Median Turnover 1y, in rupees, a Security needs on a day to count towards Market Health. */
+const MARKET_HEALTH_MIN_TURNOVER = 10_000_000;
+
+/** Percent of the rows having `value` that also pass `passes`. */
+const share = (value: string, passes: string) =>
+  `(100.0 * count(*) FILTER (WHERE ${passes}) / NULLIF(count(${value}), 0))::float8`;
+
+export async function marketHealth(db: Db, range: Range): Promise<MarketHealth> {
+  const aboveAverage = [20, 50, 100, 200].map(
+    (n) => `${share(`f.ma_${n}`, `f.close > f.ma_${n}`)} AS "pctAboveMa${n}"`,
+  );
+  const { rows } = await db.query<MarketHealthDay>(
+    `WITH since AS (
+       SELECT (max(trade_date) - make_interval(months => $1))::date AS trade_date FROM adjusted.screen_factor
+     ),
+     -- Factors exist for every Daily Bar from their first day, so only a Security's first row
+     -- in the range has to look its previous close up.
+     factor AS (
+       SELECT f.*,
+              COALESCE(
+                lag(f.close) OVER (PARTITION BY f.security_id ORDER BY f.trade_date),
+                (SELECT a.close FROM adjusted.daily_bar a
+                 WHERE a.security_id = f.security_id AND a.trade_date < f.trade_date
+                 ORDER BY a.trade_date DESC LIMIT 1)
+              ) AS previous_close
+       FROM adjusted.screen_factor f
+       WHERE f.trade_date >= (SELECT trade_date FROM since)
+     )
+     SELECT f.trade_date::text AS date,
+            count(*)::int AS "securityCount",
+            ${aboveAverage.join(",\n            ")},
+            (count(*) FILTER (WHERE f.close > f.previous_close))::int AS advances,
+            (count(*) FILTER (WHERE f.close < f.previous_close))::int AS declines,
+            ${share("f.absolute_return_1y", "f.absolute_return_1y > 0")} AS "pctPositiveReturn"
+     FROM factor f
+     WHERE f.in_universe
+       AND f.median_turnover_1y >= $2
+     GROUP BY f.trade_date
+     ORDER BY f.trade_date`,
+    [RANGE_MONTHS[range], MARKET_HEALTH_MIN_TURNOVER],
+  );
+  return { days: rows };
+}
