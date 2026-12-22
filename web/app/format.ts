@@ -31,3 +31,20 @@ const quantity = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
 export function formatQuantity(value: number): string {
   return quantity.format(value);
 }
+
+const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+/** A Trading Day (YYYY-MM-DD) as `12 Nov 2026`. */
+export function formatDay(date: string): string {
+  return day.format(new Date(date));
+}
+
+/** A percentage with two decimals, e.g. `23.45%`. */
+export function formatPercent(value: number): string {
+  return `${value.toFixed(2)}%`;
+}
+
+/** A ratio with two decimals; a dash when unknown. */
+export function formatRatio(value: number | null): string {
+  return value === null ? "–" : value.toFixed(2);
+}

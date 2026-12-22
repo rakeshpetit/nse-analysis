@@ -1,0 +1,33 @@
+/** The Factors a Screen can rank by. */
+export type RankingFactor = "sharpeReturn";
+
+export interface Screen {
+  slug: string;
+  name: string;
+  series: string[];
+  /** Median Turnover 1y, in rupees. */
+  minMedianTurnover: number;
+  /** Absolute Return 1y, in percent. */
+  minAbsoluteReturn?: number;
+  aboveMa200?: boolean;
+  minShareOf52wHigh?: number;
+  rankBy: RankingFactor;
+  direction: "highestFirst" | "lowestFirst";
+}
+
+export const SHARPE_MOMENTUM: Screen = {
+  slug: "sharpe-momentum",
+  name: "Sharpe Based Momentum",
+  series: ["EQ", "BE"],
+  minMedianTurnover: 10_000_000,
+  minAbsoluteReturn: 6.5,
+  aboveMa200: true,
+  minShareOf52wHigh: 0.75,
+  rankBy: "sharpeReturn",
+  direction: "highestFirst",
+};
+
+export const SCREENS: Screen[] = [SHARPE_MOMENTUM];
+
+/** How many Securities of a Screen Result a page shows. */
+export const SCREEN_SHOWN_COUNT = 30;

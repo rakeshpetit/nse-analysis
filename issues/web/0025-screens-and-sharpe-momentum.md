@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: AFK
 blocked_by: ["0024"]
 ---
@@ -21,11 +21,11 @@ The first Screen, modelled on momoindiascreener's "Sharpe Based Momentum" with i
 
 ## Acceptance criteria
 
-- [ ] `/screens` lists Sharpe Based Momentum, and the home page links to `/screens`
-- [ ] The page shows the top 30 passing Securities for the latest Trading Day, with the count of all passers
-- [ ] `?date=` shows that Trading Day's Screen Result, and the selector moves between days
-- [ ] Data-access tests (real Postgres, as in #0019) cover each filter excluding a Security, the ranking and tie-break, the passing count, and Market Cap carry-forward on a past day
-- [ ] Changing the shared N from 30 to 50 changes only presentation, with no rebuild needed
+- [x] `/screens` lists Sharpe Based Momentum, and the home page links to `/screens`
+- [x] The page shows the top 30 passing Securities for the latest Trading Day, with the count of all passers
+- [x] `?date=` shows that Trading Day's Screen Result, and the selector moves between days
+- [x] Data-access tests (real Postgres, as in #0019) cover each filter excluding a Security, the ranking and tie-break, the passing count, and Market Cap carry-forward on a past day
+- [x] Changing the shared N from 30 to 50 changes only presentation, with no rebuild needed
 
 ## Out of scope / later
 
@@ -42,6 +42,11 @@ Parked from the momoindiascreener bucket list, not prioritised yet:
 - ETF screen (from the PR Archive's ETF member)
 - Pagination, and Joined/Left markers between two days
 - P/E (no data; NSE dropped the P/E member from the PR Archive after 2024)
+
+## Result
+
+On the real database (22 Dec 2026), 351 Securities pass on the latest Trading Day. 400 pass on
+12 Nov 2026, well above momo's 234 quoted above; #0027 is where that gets explained.
 
 ## Blocked by
 

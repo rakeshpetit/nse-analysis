@@ -59,3 +59,12 @@
 .flat {
   color: var(--muted);
 }
+
+/* Lets a table with many columns scroll by itself on a narrow screen. */
+.scroll {
+  overflow-x: auto;
+}
+
+.scroll .table {
+  white-space: nowrap;
+}

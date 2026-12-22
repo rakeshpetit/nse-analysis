@@ -117,3 +117,44 @@ export async function seedName(db: pg.Pool, id: string, name: string): Promise<v
   await db.query("INSERT INTO core.security (security_id) VALUES ($1) ON CONFLICT DO NOTHING", [id]);
   await db.query("INSERT INTO core.security_name (security_id, name) VALUES ($1, $2)", [id, name]);
 }
+
+export interface SeedFactor {
+  id: string;
+  date: string;
+  symbol?: string;
+  series?: string;
+  /** Adjusted close. The other defaults pass every Screen filter against it. */
+  close?: number;
+  inUniverse?: boolean;
+  absoluteReturn?: number | null;
+  volatility?: number | null;
+  sharpeReturn?: number | null;
+  beta?: number | null;
+  ma200?: number | null;
+  high52w?: number | null;
+  medianTurnover?: number | null;
+}
+
+export async function seedFactor(db: pg.Pool, factor: SeedFactor): Promise<void> {
+  const f = {
+    symbol: factor.id,
+    series: "EQ",
+    close: 100,
+    inUniverse: true,
+    absoluteReturn: 20,
+    volatility: 10,
+    sharpeReturn: 2,
+    beta: 1,
+    ma200: 90,
+    high52w: 110,
+    medianTurnover: 20_000_000,
+    ...factor,
+  };
+  await db.query(
+    `INSERT INTO adjusted.screen_factor (security_id, symbol, trade_date, series, close, in_universe,
+       absolute_return_1y, volatility_1y, sharpe_return_1y, beta_1y, ma_200, high_52w, median_turnover_1y)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+    [f.id, f.symbol, f.date, f.series, f.close, f.inUniverse, f.absoluteReturn, f.volatility,
+     f.sharpeReturn, f.beta, f.ma200, f.high52w, f.medianTurnover],
+  );
+}

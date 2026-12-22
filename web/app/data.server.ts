@@ -1,5 +1,6 @@
 import pg from "pg";
 import { RANGE_MONTHS, type Range } from "./ranges";
+import type { RankingFactor, Screen } from "./screens";
 
 /**
  * Every query the web app makes lives in this module (ADR 0004). It reads the pipeline's
@@ -138,4 +139,92 @@ export async function companyPrices(db: Db, symbol: string, range: Range): Promi
     [securityId, RANGE_MONTHS[range]],
   );
   return { symbol, name: found[0]!.name, bars: rows };
+}
+
+export interface ScreenedSecurity {
+  rank: number;
+  /** The Security's current symbol, even on a past Trading Day. */
+  symbol: string;
+  /** Company name; the symbol where none is known. */
+  name: string;
+  series: string;
+  /** Market Cap in ₹ crore; null when no Issue Size is known by that day. */
+  marketCapCr: number | null;
+  absoluteReturn: number;
+  sharpeReturn: number;
+  beta: number | null;
+  volatility: number;
+  ma200: number | null;
+  /** Adjusted close. */
+  close: number;
+}
+
+export interface ScreenResult {
+  /** Every Trading Day that has Factors, newest first. */
+  tradingDays: string[];
+  /** The Trading Day of this result; null when no Factors are built yet. */
+  tradeDate: string | null;
+  /** Every passing Security, in rank order. */
+  securities: ScreenedSecurity[];
+}
+
+const RANKING_COLUMNS: Record<RankingFactor, string> = {
+  sharpeReturn: "sharpe_return_1y",
+};
+
+/**
+ * A Screen Result for one Trading Day, by default the latest. Null when `date` is given but has
+ * no Factors.
+ */
+export async function screenResult(db: Db, screen: Screen, date?: string): Promise<ScreenResult | null> {
+  const { rows: days } = await db.query<{ trade_date: string }>(
+    "SELECT DISTINCT trade_date::text AS trade_date FROM adjusted.screen_factor ORDER BY trade_date DESC",
+  );
+  const tradingDays = days.map((d) => d.trade_date);
+  // Matching against the list also keeps a malformed date out of the query.
+  if (date !== undefined && !tradingDays.includes(date)) return null;
+  const tradeDate = date ?? tradingDays[0];
+  if (tradeDate === undefined) return { tradingDays, tradeDate: null, securities: [] };
+
+  const rankBy = `f.${RANKING_COLUMNS[screen.rankBy]}`;
+  const order = screen.direction === "highestFirst" ? "DESC" : "ASC";
+  const { rows } = await db.query<Omit<ScreenedSecurity, "rank">>(
+    `SELECT COALESCE(s.symbol, f.symbol) AS symbol,
+            COALESCE(n.name, s.symbol, f.symbol) AS name,
+            f.series,
+            (i.issue_size * b.close / 10000000)::float8 AS "marketCapCr",
+            f.absolute_return_1y AS "absoluteReturn",
+            f.sharpe_return_1y AS "sharpeReturn",
+            f.beta_1y AS beta,
+            f.volatility_1y AS volatility,
+            f.ma_200 AS ma200,
+            f.close::float8 AS close
+     FROM adjusted.screen_factor f
+     JOIN core.daily_bar b ON b.security_id = f.security_id AND b.trade_date = f.trade_date
+     LEFT JOIN LATERAL (
+       SELECT issue_size FROM core.issue_size
+       WHERE security_id = f.security_id AND trade_date <= f.trade_date
+       ORDER BY trade_date DESC LIMIT 1
+     ) i ON true
+     LEFT JOIN core.security_symbol s ON s.security_id = f.security_id AND s.to_date = 'infinity'
+     LEFT JOIN core.security_name n ON n.security_id = f.security_id
+     WHERE f.trade_date = $1 AND ${rankBy} IS NOT NULL
+       AND f.in_universe
+       AND f.series = ANY($2)
+       AND f.median_turnover_1y >= $3
+       AND ($4::float8 IS NULL OR f.absolute_return_1y >= $4)
+       AND (NOT $5 OR f.close > f.ma_200)
+       AND ($6::float8 IS NULL OR f.close >= $6 * f.high_52w)
+     ORDER BY ${rankBy} ${order}, COALESCE(s.symbol, f.symbol)`,
+    [
+      tradeDate,
+      screen.series,
+      screen.minMedianTurnover,
+      screen.minAbsoluteReturn ?? null,
+      screen.aboveMa200 ?? false,
+      screen.minShareOf52wHigh ?? null,
+    ],
+  );
+
+  return { tradingDays, tradeDate, securities: rows.map((r, i) => ({ rank: i + 1, ...r })) };
 }

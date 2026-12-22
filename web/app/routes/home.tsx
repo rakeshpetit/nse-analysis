@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { getDb, topSecurities } from "../data.server";
 import { changeDirection, formatChange, formatCrore, formatPrice } from "../format";
 import type { Route } from "./+types/home";
-import styles from "./home.module.css";
+import styles from "./table.module.css";
 
 export async function loader() {
   return topSecurities(getDb());
@@ -18,6 +18,9 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   return (
     <main className="page">
       <h1>Top 30 Securities</h1>
+      <p>
+        <Link to="/screens">Screens</Link>
+      </p>
       {securities.length === 0 ? (
         <p>
           No Issue Size data yet. Run <code>yarn fetch</code> and <code>yarn build</code>

@@ -1,0 +1,110 @@
+import { data, Form, Link, useSubmit } from "react-router";
+import { getDb, screenResult } from "../data.server";
+import { formatCrore, formatDay, formatPercent, formatPrice, formatRatio } from "../format";
+import { SCREEN_SHOWN_COUNT, SCREENS } from "../screens";
+import type { Route } from "./+types/screen";
+import styles from "./table.module.css";
+
+export async function loader({ params, request }: Route.LoaderArgs) {
+  const screen = SCREENS.find((s) => s.slug === params.slug);
+  if (!screen) throw data(null, { status: 404, statusText: "Not Found" });
+
+  const date = new URL(request.url).searchParams.get("date") ?? undefined;
+  const result = await screenResult(getDb(), screen, date);
+  if (!result) throw data(null, { status: 404, statusText: "Not Found" });
+
+  return {
+    name: screen.name,
+    tradingDays: result.tradingDays,
+    tradeDate: result.tradeDate,
+    passingCount: result.securities.length,
+    securities: result.securities.slice(0, SCREEN_SHOWN_COUNT),
+  };
+}
+
+export function meta({ loaderData }: Route.MetaArgs) {
+  return [{ title: loaderData?.name ?? "Screen" }];
+}
+
+export default function ScreenPage({ loaderData }: Route.ComponentProps) {
+  const { name, tradingDays, tradeDate, passingCount, securities } = loaderData;
+  const submit = useSubmit();
+
+  return (
+    <main className="page wide">
+      <p>
+        <Link to="/screens">Screens</Link>
+      </p>
+      {tradeDate === null ? (
+        <>
+          <h1>{name}</h1>
+          <p>
+            No Factors yet. Run <code>yarn build</code>
+          </p>
+        </>
+      ) : (
+        <>
+          <h1>
+            {name} · {formatDay(tradeDate)} · top {securities.length} of {passingCount} passing
+          </h1>
+          <Form method="get" onChange={(e) => submit(e.currentTarget)}>
+            <label>
+              Trading Day{" "}
+              {/* Keyed so that back and forward navigation resets the choice shown. */}
+              <select key={tradeDate} name="date" defaultValue={tradeDate}>
+                {tradingDays.map((day) => (
+                  <option key={day} value={day}>
+                    {formatDay(day)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <noscript>
+              <button type="submit">Show</button>
+            </noscript>
+          </Form>
+          <div className={styles.scroll}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th className={styles.num}>#</th>
+                  <th>Symbol</th>
+                  <th>Name</th>
+                  <th>Series</th>
+                  <th className={styles.num}>Market Cap</th>
+                  <th className={styles.num}>Absolute Return 1y</th>
+                  <th className={styles.num}>Sharpe Return 1y</th>
+                  <th className={styles.num}>Beta</th>
+                  <th className={styles.num}>Volatility 1y</th>
+                  <th className={styles.num}>MA 200</th>
+                  <th className={styles.num}>Close</th>
+                </tr>
+              </thead>
+              <tbody>
+                {securities.map((s) => (
+                  <tr key={s.symbol} className={styles.row}>
+                    <td className={styles.num}>{s.rank}</td>
+                    <td>
+                      <Link to={`/companies/${encodeURIComponent(s.symbol)}`} className={styles.link}>
+                        {s.symbol}
+                      </Link>
+                    </td>
+                    <td>{s.name}</td>
+                    <td>{s.series}</td>
+                    <td className={styles.num}>{s.marketCapCr === null ? "–" : formatCrore(s.marketCapCr)}</td>
+                    <td className={styles.num}>{formatPercent(s.absoluteReturn)}</td>
+                    <td className={styles.num}>{formatRatio(s.sharpeReturn)}</td>
+                    <td className={styles.num}>{formatRatio(s.beta)}</td>
+                    <td className={styles.num}>{formatPercent(s.volatility)}</td>
+                    <td className={styles.num}>{s.ma200 === null ? "–" : formatPrice(s.ma200)}</td>
+                    <td className={styles.num}>{formatPrice(s.close)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </main>
+  );
+}

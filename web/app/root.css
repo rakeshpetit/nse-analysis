@@ -42,3 +42,11 @@ body {
   margin: 0 auto;
   padding: 2rem 1rem;
 }
+
+.page.wide {
+  max-width: 78rem;
+}
+
+a {
+  color: var(--accent);
+}
