@@ -1,3 +1,4 @@
+import { NSE_REQUEST_GAP_MS } from "./config";
 import type { Http } from "./fetch";
 
 /** A request that takes longer than this fails, so one hung connection cannot stall the whole run. */
@@ -14,12 +15,14 @@ const HEADERS = {
 /**
  * The real HTTP layer: a browser-like User-Agent on every request. NSE's `/api/` endpoints
  * refuse requests without the cookies its home page sets, so those are picked up once, lazily.
+ * `fetchInputs` spaces out its own requests; the home page one is made here, so its gap is too.
  */
-export function nseHttp(): Http {
+export function nseHttp(sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))): Http {
   let cookie: Promise<string> | undefined;
   const homeCookie = () => {
     cookie ??= fetch("https://www.nseindia.com/", { headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT_MS) })
-      .then((res) => {
+      .then(async (res) => {
+        await sleep(NSE_REQUEST_GAP_MS);
         if (!res.ok) throw new Error(`HTTP ${res.status} for https://www.nseindia.com/`);
         return res.headers
           .getSetCookie()

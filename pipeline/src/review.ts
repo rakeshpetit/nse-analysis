@@ -234,15 +234,42 @@ export async function marketCapMismatches(db: Db): Promise<MarketCapMismatch[]> 
   return rows;
 }
 
+/** A backfill's worth of mismatches would bury the open items, so only this many are printed. */
+export const MARKET_CAP_LINES = 20;
+
 /** The lines `yarn review` prints for Market Cap mismatches: a section of its own, apart from the open items. */
 export function formatMarketCapMismatches(mismatches: MarketCapMismatch[]): string[] {
   if (mismatches.length === 0) return [];
   const rs = (v: string) => Number(v).toExponential(4);
+  const truncated = mismatches.length > MARKET_CAP_LINES;
+  const shown = truncated
+    ? [...mismatches].sort((a, b) => Math.abs(Number(b.difference)) - Math.abs(Number(a.difference))).slice(0, MARKET_CAP_LINES)
+    : mismatches;
   return [
-    `\nMarket Cap differs from the Market Cap File by more than ${MARKET_CAP_TOLERANCE * 100}% (informational, no decision needed): ${mismatches.length} Security-day(s)`,
-    ...mismatches.map((m) => {
+    `\nMarket Cap differs from the Market Cap File by more than ${MARKET_CAP_TOLERANCE * 100}% (informational, no decision needed): ${mismatches.length} Security-day(s)` +
+      (truncated ? `, worst ${MARKET_CAP_LINES} shown` : ""),
+    ...shown.map((m) => {
       const pct = (Number(m.difference) * 100).toFixed(2);
       return `  ${m.tradeDate} ${m.symbol}: ours ${rs(m.marketCap)} (${m.issueSize} shares × ${Number(m.close).toFixed(2)}), file ${rs(m.fileMarketCap)} (${pct}%)`;
     }),
+  ];
+}
+
+/** Trading Days that have Daily Bars but no Benchmark close: no PR Archive, or none naming the Benchmark. */
+export async function tradingDaysWithoutBenchmark(db: Db): Promise<string[]> {
+  const { rows } = await db.query<{ day: string }>(
+    `SELECT DISTINCT b.trade_date::text AS day
+     FROM core.daily_bar b
+     WHERE NOT EXISTS (SELECT 1 FROM core.benchmark_close c WHERE c.trade_date = b.trade_date)
+     ORDER BY day`,
+  );
+  return rows.map((r) => r.day);
+}
+
+export function formatDaysWithoutBenchmark(days: string[]): string[] {
+  if (days.length === 0) return [];
+  return [
+    `\nNo Benchmark close (informational, no decision needed): ${days.length} Trading Day(s)`,
+    ...days.map((d) => `  ${d}`),
   ];
 }

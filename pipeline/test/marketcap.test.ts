@@ -1,34 +1,61 @@
+import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { zipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { build } from "../src/build";
 import { START_DATE } from "../src/config";
 import { load } from "../src/load";
-import { marketCapMismatches } from "../src/review";
+import {
+  formatDaysWithoutBenchmark,
+  formatMarketCapMismatches,
+  marketCapMismatches,
+  MARKET_CAP_LINES,
+  tradingDaysWithoutBenchmark,
+  type MarketCapMismatch,
+} from "../src/review";
 import { createTestDb, type TestDb } from "./testDb";
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures/marketcap");
 
+const ARCHIVE_10 = "pr/2026/NOV/PR101126.zip"; // member names as in 2024
+const ARCHIVE_11 = "pr/2026/NOV/PR111126.zip"; // and as in 2026
+
 let t: TestDb;
+let filesDir: string;
+
+async function writeZip(relPath: string, members: Record<string, Uint8Array>) {
+  await fs.mkdir(path.dirname(path.join(filesDir, relPath)), { recursive: true });
+  await fs.writeFile(path.join(filesDir, relPath), zipSync(members));
+}
+const member = (name: string) => fs.readFile(path.join(fixtures, "members", name));
+
 beforeAll(async () => {
   t = await createTestDb();
-  await load(t.db, { filesDir: path.join(fixtures, "files"), startDate: START_DATE });
+  filesDir = await fs.mkdtemp(path.join(os.tmpdir(), "marketcap-test-"));
+  await fs.cp(path.join(fixtures, "bhavcopies"), path.join(filesDir, "2026", "NOV"), { recursive: true });
+  for (const [archive, names] of [[ARCHIVE_10, ["MCAP10112026.csv", "Pd101126.csv"]], [ARCHIVE_11, ["mcap11112026.csv", "pd11112026.csv"]]] as const) {
+    await writeZip(archive, Object.fromEntries(await Promise.all(names.map(async (n) => [n, await member(n)] as const))));
+  }
+  await load(t.db, { filesDir, startDate: START_DATE });
   await build(t.db, { startDate: START_DATE, referenceDir: path.join(fixtures, "reference") });
 });
 afterAll(async () => {
   await t.drop();
+  await fs.rm(filesDir, { recursive: true, force: true });
 });
 
 describe("load", () => {
-  it("stages every line of a Market Cap File as received, totals included, traceable to its file and line", async () => {
+  it("stages every line of a Market Cap File as received, totals included, traceable to its archive and line", async () => {
     const { rows } = await t.db.query(
-      `SELECT * FROM staged.mcap_row WHERE source_file = 'mcap/2026/NOV/11NOV2026.csv' AND btrim(symbol) IN ('TCS', 'Total')
-       ORDER BY line_number`,
+      `SELECT * FROM staged.mcap_row WHERE source_file = $1 AND btrim(symbol) IN ('TCS', 'Total') ORDER BY line_number`,
+      [ARCHIVE_11],
     );
 
     expect(rows).toEqual([
       {
-        source_file: "mcap/2026/NOV/11NOV2026.csv",
+        source_file: ARCHIVE_11,
         line_number: 4, // header is line 1
         trade_date: "11 NOV 2026",
         symbol: "TCS       ",
@@ -45,10 +72,62 @@ describe("load", () => {
     ]);
   });
 
-  it("does not stage a Market Cap File as a bhavcopy", async () => {
-    const { rows } = await t.db.query("SELECT DISTINCT source_file FROM staged.bhavcopy_row ORDER BY 1");
+  it("stages only the index lines of the price-data member, dated from its name", async () => {
+    const { rows } = await t.db.query(
+      "SELECT source_file, trade_date::text, security FROM staged.index_row ORDER BY source_file, line_number",
+    );
 
-    expect(rows.map((r) => r.source_file)).toEqual(["2026/NOV/10NOV2026.csv", "2026/NOV/11NOV2026.csv"]);
+    expect(rows.filter((r) => r.source_file === ARCHIVE_10)).toEqual(
+      ["Nifty50 Value 20", "NIFTY50 EQL Wgt", "Nifty 50", "Nifty 500", "NIFTY 50 Sec"].map((security) => ({
+        source_file: ARCHIVE_10,
+        trade_date: "2026-11-10",
+        security,
+      })),
+    );
+    expect(new Set(rows.filter((r) => r.source_file === ARCHIVE_11).map((r) => r.trade_date))).toEqual(new Set(["2026-11-11"]));
+  });
+
+  it("does not add rows when run again", async () => {
+    const count = () =>
+      t.db.query("SELECT (SELECT count(*) FROM staged.mcap_row) AS mcap, (SELECT count(*) FROM staged.index_row) AS idx");
+    const before = (await count()).rows;
+
+    await load(t.db, { filesDir, startDate: START_DATE });
+
+    expect((await count()).rows).toEqual(before);
+  });
+
+  it("fails on a PR Archive with neither member", async () => {
+    const other = "pr/2026/NOV/PR121126.zip";
+    await writeZip(other, { "etf12112026.csv": Buffer.from("other") });
+    try {
+      await expect(load(t.db, { filesDir, startDate: START_DATE })).rejects.toThrow(other);
+    } finally {
+      await fs.rm(path.join(filesDir, other));
+    }
+  });
+});
+
+describe("build: Benchmark", () => {
+  it("records the NIFTY 50 close of each Trading Day, whatever the case of its name and never another index's", async () => {
+    const { rows } = await t.db.query("SELECT trade_date::text, close::text FROM core.benchmark_close ORDER BY 1");
+
+    expect(rows).toEqual([
+      { trade_date: "2026-11-10", close: "25278.70" },
+      { trade_date: "2026-11-11", close: "25299.35" },
+    ]);
+  });
+});
+
+describe("review: Trading Days without a Benchmark close", () => {
+  it("lists Trading Days that have Daily Bars but no Benchmark close", async () => {
+    expect(await tradingDaysWithoutBenchmark(t.db)).toEqual([]);
+    await t.db.query("DELETE FROM core.benchmark_close WHERE trade_date = '2026-11-10'");
+
+    const days = await tradingDaysWithoutBenchmark(t.db);
+
+    expect(days).toEqual(["2026-11-10"]);
+    expect(formatDaysWithoutBenchmark(days).join("\n")).toContain("2026-11-10");
   });
 });
 
@@ -110,5 +189,26 @@ describe("review: Market Cap mismatches", () => {
         fileMarketCap: "11000000000000.00",
       }),
     ]);
+  });
+});
+
+describe("review: a long list of Market Cap mismatches", () => {
+  const mismatch = (n: number): MarketCapMismatch => ({
+    symbol: `S${n}`,
+    tradeDate: "2026-11-11",
+    issueSize: "1",
+    close: "1",
+    marketCap: "1",
+    fileMarketCap: "1",
+    difference: String((n % 2 ? -1 : 1) * (n / 1000)),
+  });
+
+  it("prints the count and only the worst", () => {
+    const lines = formatMarketCapMismatches(Array.from({ length: MARKET_CAP_LINES + 5 }, (_, i) => mismatch(i + 1)));
+
+    expect(lines[0]).toContain(`${MARKET_CAP_LINES + 5} Security-day(s)`);
+    expect(lines).toHaveLength(MARKET_CAP_LINES + 1);
+    expect(lines[1]).toContain("S25:");
+    expect(lines.join("\n")).not.toContain("S5:");
   });
 });

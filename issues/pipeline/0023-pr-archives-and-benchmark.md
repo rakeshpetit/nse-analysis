@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: AFK
 blocked_by: ["0018"]
 ---
@@ -23,16 +23,16 @@ Beta needs NIFTY 50's daily closes. They're already in the PR zip that `fetch` d
 
 ## Acceptance criteria
 
-- [ ] `fetch` saves PR Archives verbatim from 2024-09-01 on, and a second run downloads nothing new
-- [ ] Consecutive NSE requests in `fetch` are at least 2 seconds apart (checked with the stubbed sleep)
-- [ ] A 404 and an HTML body with status 200 are both "no file that day"
-- [ ] Market Cap and Issue Size come from the mcap member inside the zip, for both the 2024 (`MCAP…`) and 2026 (`mcap…`) member names
-- [ ] After `build`, every Trading Day with a PR Archive has a NIFTY 50 close, read from both the 2024 (`Pd<ddmmyy>`) and 2026 (`pd<ddmmyyyy>`) member names
-- [ ] `Nifty50 Value 20`, `NIFTY50 EQL Wgt` and the like are never taken for the Benchmark
-- [ ] `review` lists Trading Days missing a Benchmark close
-- [ ] The Top 30 list on the home page is unchanged
-- [ ] Tests use a stubbed HTTP layer and fixture zips (one per member-name style), never NSE itself
-- [ ] `pipeline/README.md` and GLOSSARY (PR Archive, Market Cap File, Index Closes) agree with what was built
+- [x] `fetch` saves PR Archives verbatim from 2024-09-01 on, and a second run downloads nothing new
+- [x] Consecutive NSE requests in `fetch` are at least 2 seconds apart (checked with the stubbed sleep)
+- [x] A 404 and an HTML body with status 200 are both "no file that day"
+- [x] Market Cap and Issue Size come from the mcap member inside the zip, for both the 2024 (`MCAP…`) and 2026 (`mcap…`) member names
+- [x] After `build`, every Trading Day with a PR Archive has a NIFTY 50 close, read from both the 2024 (`Pd<ddmmyy>`) and 2026 (`pd<ddmmyyyy>`) member names
+- [x] `Nifty50 Value 20`, `NIFTY50 EQL Wgt` and the like are never taken for the Benchmark
+- [x] `review` lists Trading Days missing a Benchmark close
+- [x] The Top 30 list on the home page is unchanged
+- [x] Tests use a stubbed HTTP layer and fixture zips (one per member-name style), never NSE itself
+- [x] `pipeline/README.md` and GLOSSARY (PR Archive, Market Cap File, Index Closes) agree with what was built
 
 ## Blocked by
 

@@ -21,9 +21,9 @@ Run from `pipeline/`:
 | -------------- | -------------------------------------------------------------------------------------------------- |
 | `yarn migrate` | Applies `migrations/NNNN_*.sql` in order; already-applied files are skipped.                       |
 | `yarn fetch`   | Brings `files/` and `reference/` up to date from NSE (see "Fetch"). Needs no database.           |
-| `yarn load`    | Raw Files dated on/after the start date (2024-09-01) → `staged.bhavcopy_row`; Market Cap Files → `staged.mcap_row`. Safe to re-run. |
-| `yarn build`   | `staged.bhavcopy_row` → `core.security`, its symbol history and current name (`core.security_name`), then `core.daily_bar` (EQ/BE only, typed, unadjusted) plus `core.daily_bar_flag` (Quality Flags), then `adjusted.*` from Daily Bars and Corporate Actions, and `core.issue_size` from the Market Cap Files. All rebuilt from scratch. Fails if Raw Files disagree on a Trading Day; lists Corporate Actions it had to skip. |
-| `yarn review`  | Lists every open review item from the last `build` (see "Review queue"), then Market Cap mismatches (see "Market Cap Files"). Read-only. |
+| `yarn load`    | Raw Files dated on/after the start date (2024-09-01) → `staged.bhavcopy_row`; PR Archives → `staged.mcap_row` and `staged.index_row`. Safe to re-run. |
+| `yarn build`   | `staged.bhavcopy_row` → `core.security`, its symbol history and current name (`core.security_name`), then `core.daily_bar` (EQ/BE only, typed, unadjusted) plus `core.daily_bar_flag` (Quality Flags), then `adjusted.*` from Daily Bars and Corporate Actions, `core.issue_size` from the Market Cap Files and `core.benchmark_close` from the Index Closes. All rebuilt from scratch. Fails if Raw Files disagree on a Trading Day; lists Corporate Actions it had to skip. |
+| `yarn review`  | Lists every open review item from the last `build` (see "Review queue"), then Market Cap mismatches and Trading Days with no Benchmark close (see "PR Archives"). Read-only. |
 | `yarn daily`   | `fetch` → `load` → `build` → `review`, then a short summary (see "Daily run"). Run `yarn migrate` first. |
 | `yarn test`    | vitest. Needs a local Postgres; each test file creates and drops its own database.                 |
 | `yarn typecheck` |                                                                                                  |
@@ -44,16 +44,17 @@ Run from `pipeline/`:
   day for which NSE serves *another day's* file (it does that for some holidays): a Raw File's DATE1
   must be its own day. The 10-day look-back retries a day that failed while a later one succeeded;
   days already on disk cost no request.
-- **Market Cap Files.** From `MCAP_START_DATE` (`src/config.ts`, no backfill before it) the same way:
-  `PR<ddmmyy>.zip` from NSE's `bhavcopy/pr` archive, with the one member named `mcap<ddmmyyyy>.csv`
-  (any case) saved byte for byte as `files/mcap/YYYY/MON/DDMONYYYY.csv`. A 404, or a 200 whose body is
-  not a zip (NSE serves HTML pages), is "no file that day"; a zip without that member is a failure.
+- **PR Archives.** NSE's `PR<ddmmyy>.zip` from its `bhavcopy/pr` archive, saved whole and byte for byte as
+  `files/pr/YYYY/MON/PR<ddmmyy>.zip`, from the start date on. A 404, or a 200 whose body is not a zip
+  (NSE serves HTML pages), is "no file that day". The first run is a backfill of about half an hour.
+  Besides the 10-day look-back, any older day with a bhavcopy and no archive is asked for again, so a
+  request that failed during the backfill is not lost.
 - **Reference Snapshots.** Corporate actions from the start date up to today
   (`reference/corporate-actions/YYYY-MM-DD.json`, named by today's date), `symbolchange.csv` (`reference/symbol-changes/`) and
   `namechange.csv` (`reference/name-changes/`) and `EQUITY_L.csv` (`reference/equity-list/`), named by date.
   Nothing reads the name changes yet.
 - Existing files are never overwritten, so a second run straight after downloads nothing new.
-- Requests carry a browser-like User-Agent and are one second apart.
+- Requests carry a browser-like User-Agent and are at least two seconds apart.
 - A network failure or an unexpected body (an HTML error page) is reported per day or snapshot; the
   rest still run. Re-run `fetch` to retry. `yarn fetch` exits non-zero if anything failed.
 
@@ -107,11 +108,16 @@ files actually on disk from 2024-09-01 on are the 15-column layout written by
 DELIV_PER`), with values padded by a leading space and `-` or blank for
 missing values. `load` reads that layout and rejects any other header.
 
-## Market Cap Files
+## PR Archives
 
-NSE's daily Market Cap File carries what bhavcopies lack: share counts. `load` stages every line
-(values space-padded, dates like `11 NOV 2026`, three totals lines at the end) into `staged.mcap_row`.
-They are never read as bhavcopies, wherever `fetch` and `load` look for those.
+`load` reads two members straight from each zip, extracting nothing to disk. A zip with neither is a
+failure. Their Staged Rows name the archive as `source_file`, with the line number in the member.
+
+- The **Market Cap File**, `mcap<ddmmyyyy>.csv` in any case (`MCAP…` in 2024). Every line goes to
+  `staged.mcap_row`: values space-padded, dates like `11 NOV 2026`, three totals lines at the end.
+- The price-data member, `pd<ddmmyy>.csv` in 2024 and `pd<ddmmyyyy>.csv` later. Only its index lines
+  (`IND_SEC` = `Y`, blank `SYMBOL`, the name in `SECURITY`) go to `staged.index_row`: the **Index
+  Closes**. The line has no date, so `trade_date` is the one in the member's name.
 
 `build` fills `core.issue_size`: one row per Security and Trading Day (the date inside the file) with
 its Issue Size and the file's `Market Cap(Rs.)`, for EQ and BE only. The symbol resolves to a Security
@@ -119,12 +125,18 @@ as for Daily Bars, so a rename keeps it the same Security; a symbol that never h
 Security and is dropped, and so are the totals lines (Symbol `Listed`/`Permitted`/`Total`, blank Series)
 and every other series. Security Name is ignored for now.
 
-Our Market Cap is Issue Size × our unadjusted close. `yarn review` ends with a section listing every
-Security-day where that differs from the file's by more than 0.5% of the file's figure
-(`marketCapMismatches`). They are informational: no Review Decision is needed.
+It also fills `core.benchmark_close`, one close per Trading Day, from the index named
+`BENCHMARK_INDEX_NAME` (`src/config.ts`: `Nifty 50`). The name is matched whole, ignoring case, so
+`Nifty50 Value 20` and the like are never taken for it.
+
+Our Market Cap is Issue Size × our unadjusted close. `yarn review` lists the Security-days where that
+differs from the file's by more than 0.5% of the file's figure (`marketCapMismatches`), showing only the
+worst 20 when there are more. It then lists the Trading Days that have Daily Bars but no Benchmark
+close. Both are informational: no Review Decision is needed.
 
 ```sql
 SELECT symbol, trade_date, issue_size FROM core.issue_size ORDER BY trade_date DESC, symbol LIMIT 10;
+SELECT trade_date, close FROM core.benchmark_close ORDER BY trade_date DESC LIMIT 10;
 ```
 
 ## Messy Raw Files

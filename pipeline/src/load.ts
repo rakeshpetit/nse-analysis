@@ -1,8 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { parse } from "csv-parse/sync";
+import { unzipSync } from "fflate";
 import { withTransaction, type Db } from "./db";
-import { MCAP_DIR } from "./config";
+import { PR_DIR } from "./config";
 
 export interface LoadOptions {
   filesDir: string;
@@ -54,30 +55,53 @@ const MCAP_COLUMNS = [
   "market_cap",
 ];
 
+/** A price-data member's header, and the `staged.index_row` columns it loads into. */
+const PRICE_DATA_HEADER = [
+  "MKT",
+  "SERIES",
+  "SYMBOL",
+  "SECURITY",
+  "PREV_CL_PR",
+  "OPEN_PRICE",
+  "HIGH_PRICE",
+  "LOW_PRICE",
+  "CLOSE_PRICE",
+  "NET_TRDVAL",
+  "NET_TRDQTY",
+  "IND_SEC",
+  "CORP_IND",
+  "TRADES",
+  "HI_52_WK",
+  "LO_52_WK",
+];
+const PRICE_DATA_COLUMNS = PRICE_DATA_HEADER.map((h) => h.toLowerCase());
+
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
 /** ISO date from a `DDMONYYYY.csv` file name, or undefined if it isn't one. */
-function fileNameDate(relPath: string): string | undefined {
+function bhavcopyFileDate(relPath: string): string | undefined {
   const m = /(?:^|\/)(\d{2})([A-Z]{3})(\d{4})\.csv$/.exec(relPath);
   const month = m ? MONTHS.indexOf(m[2]!) : -1;
   if (!m || month < 0) return undefined;
   return `${m[3]}-${String(month + 1).padStart(2, "0")}-${m[1]}`;
 }
 
+/** ISO date from a PR Archive's `PRddmmyy.zip` path, or undefined if it isn't one. */
+function prArchiveDate(relPath: string): string | undefined {
+  const m = /(?:^|\/)PR(\d{2})(\d{2})(\d{2})\.zip$/.exec(relPath);
+  return m && relPath.startsWith(`${PR_DIR}/`) ? `20${m[3]}-${m[2]}-${m[1]}` : undefined;
+}
+
 /**
- * Relative paths (forward slashes) of every `DDMONYYYY.csv` under dir whose
- * file-name date is on or after startDate, sorted. Older files are skipped
- * before they are opened: they use other layouts (ADR 0002). Files are only
- * ever read, never deleted. Market Cap Files (under `mcap/`) are listed apart from bhavcopies.
+ * Relative paths (forward slashes) of every Raw File under dir that dateOf recognises and
+ * dates on or after startDate, sorted. Older files are skipped before they are opened:
+ * they use other layouts (ADR 0002). Files are only ever read, never deleted.
  */
-async function listRawFiles(dir: string, startDate: string, mcap: boolean): Promise<string[]> {
+async function listRawFiles(dir: string, startDate: string, dateOf: (relPath: string) => string | undefined): Promise<string[]> {
   const entries = await fs.readdir(dir, { recursive: true });
   return entries
     .map((e) => e.split(path.sep).join("/"))
-    .filter((e) => {
-      const date = fileNameDate(e);
-      return date !== undefined && date >= startDate && e.startsWith(`${MCAP_DIR}/`) === mcap;
-    })
+    .filter((e) => (dateOf(e) ?? "") >= startDate)
     .sort();
 }
 
@@ -86,13 +110,13 @@ interface CsvRecord {
   info: { lines: number };
 }
 
-/** How one kind of Raw File is read and where its Staged Rows go. */
+/** How one kind of CSV is read and where its Staged Rows go. */
 interface Layout {
   table: string;
-  /** Lower-case header names the file must start with. */
+  /** Lower-case header names the CSV must start with. */
   header: string[];
   columns: string[];
-  /** Totals lines at the end of a Market Cap File are shorter than its other lines. */
+  /** Totals and heading lines are shorter than the other lines. */
   relaxColumns: boolean;
 }
 
@@ -103,55 +127,116 @@ const MARKET_CAP: Layout = {
   columns: MCAP_COLUMNS,
   relaxColumns: true,
 };
+const PRICE_DATA: Layout = {
+  table: "staged.index_row",
+  header: PRICE_DATA_COLUMNS,
+  columns: PRICE_DATA_COLUMNS,
+  relaxColumns: true,
+};
 
-/**
- * Replaces the Staged Rows of one Raw File with its current lines, in a single
- * transaction, so re-running never duplicates or leaves a half-loaded file.
- */
-async function stageFile(db: Db, filesDir: string, relPath: string, layout: Layout): Promise<number> {
-  const text = await fs.readFile(path.join(filesDir, relPath), "utf8");
+function parseCsv(text: string, name: string, layout: Layout): CsvRecord[] {
   const records = parse(text, {
     bom: true,
     info: true,
     skip_empty_lines: true,
     relax_column_count: layout.relaxColumns,
+    relax_quotes: layout === PRICE_DATA,
   }) as unknown as CsvRecord[];
 
   const [header, ...rows] = records;
   const names = header?.record.map((h) => h.trim().toLowerCase());
   if (names?.join(",") !== layout.header.join(",")) {
-    throw new Error(`${relPath}: unexpected header ${JSON.stringify(header?.record)}`);
+    throw new Error(`${name}: unexpected header ${JSON.stringify(header?.record)}`);
   }
+  return rows;
+}
 
-  const columns: (string | number)[][] = [
-    rows.map(() => relPath),
-    rows.map((r) => r.info.lines),
-    ...layout.columns.map((_, i) => rows.map((r) => r.record[i] ?? "")),
-  ];
-  const casts = ["text[]", "int[]", ...layout.columns.map(() => "text[]")];
+/** The Staged Rows one CSV contributes; `extra` holds columns that are the same on every row. */
+interface Staging {
+  layout: Layout;
+  rows: CsvRecord[];
+  extra?: Record<string, { type: string; value: string }>;
+}
 
+/**
+ * Replaces the Staged Rows of one Raw File with its current lines, in a single
+ * transaction, so re-running never duplicates or leaves a half-loaded file.
+ */
+async function stageFile(db: Db, relPath: string, stagings: Staging[]): Promise<number> {
   await withTransaction(db, async (client) => {
-    await client.query(`DELETE FROM ${layout.table} WHERE source_file = $1`, [relPath]);
-    await client.query(
-      `INSERT INTO ${layout.table} (source_file, line_number, ${layout.columns.join(", ")})
-       SELECT * FROM unnest(${casts.map((c, i) => `$${i + 1}::${c}`).join(", ")})`,
-      columns,
-    );
+    for (const { layout, rows, extra = {} } of stagings) {
+      const names = [...layout.columns, ...Object.keys(extra)];
+      const values: (string | number)[][] = [
+        rows.map(() => relPath),
+        rows.map((r) => r.info.lines),
+        ...layout.columns.map((_, i) => rows.map((r) => r.record[i] ?? "")),
+        ...Object.values(extra).map((e) => rows.map(() => e.value)),
+      ];
+      const casts = ["text[]", "int[]", ...layout.columns.map(() => "text[]"), ...Object.values(extra).map((e) => `${e.type}[]`)];
+      await client.query(`DELETE FROM ${layout.table} WHERE source_file = $1`, [relPath]);
+      await client.query(
+        `INSERT INTO ${layout.table} (source_file, line_number, ${names.join(", ")})
+         SELECT * FROM unnest(${casts.map((c, i) => `$${i + 1}::${c}`).join(", ")})`,
+        values,
+      );
+    }
   });
-  return rows.length;
+  return stagings.reduce((total, s) => total + s.rows.length, 0);
+}
+
+async function stageBhavcopy(db: Db, filesDir: string, relPath: string): Promise<number> {
+  const text = await fs.readFile(path.join(filesDir, relPath), "utf8");
+  return stageFile(db, relPath, [{ layout: BHAVCOPY, rows: parseCsv(text, relPath, BHAVCOPY) }]);
+}
+
+const MCAP_MEMBER = /^mcap\d{8}\.csv$/i;
+/** The price-data member is dated ddmmyy in 2024 and ddmmyyyy later. */
+const PRICE_DATA_MEMBER = /^pd(\d{2})(\d{2})(?:20)?(\d{2})\.csv$/i;
+
+/** The rows of the price-data member that are indices: flagged as one, with no symbol. */
+function indexRows(rows: CsvRecord[]): CsvRecord[] {
+  const symbol = PRICE_DATA_COLUMNS.indexOf("symbol");
+  const isIndex = PRICE_DATA_COLUMNS.indexOf("ind_sec");
+  return rows.filter((r) => r.record[isIndex]?.trim() === "Y" && r.record[symbol]?.trim() === "");
+}
+
+/** Stages the Market Cap File and Index Closes of one PR Archive, read straight from the zip. */
+async function stagePrArchive(db: Db, filesDir: string, relPath: string): Promise<number> {
+  const zip = await fs.readFile(path.join(filesDir, relPath));
+  let members: [string, Uint8Array][];
+  try {
+    members = Object.entries(unzipSync(zip, { filter: (m) => MCAP_MEMBER.test(m.name) || PRICE_DATA_MEMBER.test(m.name) }));
+  } catch (err) {
+    throw new Error(`${relPath}: not a readable zip (${(err as Error).message})`);
+  }
+  if (members.length === 0) throw new Error(`${relPath}: has neither a Market Cap File nor a price-data member`);
+
+  const stagings = members.map<Staging>(([name, bytes]) => {
+    const text = Buffer.from(bytes).toString("utf8");
+    const priceData = PRICE_DATA_MEMBER.exec(name);
+    if (!priceData) return { layout: MARKET_CAP, rows: parseCsv(text, `${relPath}:${name}`, MARKET_CAP) };
+    const [, day, month, year] = priceData;
+    return {
+      layout: PRICE_DATA,
+      rows: indexRows(parseCsv(text, `${relPath}:${name}`, PRICE_DATA)),
+      // the member has no date column
+      extra: { trade_date: { type: "date", value: `20${year}-${month}-${day}` } },
+    };
+  });
+  return stageFile(db, relPath, stagings);
 }
 
 export interface LoadResult {
-  /** Bhavcopies and Market Cap Files staged. */
+  /** Bhavcopies and PR Archives staged. */
   files: number;
   rows: number;
 }
 
 export async function load(db: Db, opts: LoadOptions): Promise<LoadResult> {
   const result: LoadResult = { files: 0, rows: 0 };
-  for (const [mcap, layout] of [[false, BHAVCOPY], [true, MARKET_CAP]] as const) {
-    for (const relPath of await listRawFiles(opts.filesDir, opts.startDate, mcap)) {
-      result.rows += await stageFile(db, opts.filesDir, relPath, layout);
+  for (const [dateOf, stage] of [[bhavcopyFileDate, stageBhavcopy], [prArchiveDate, stagePrArchive]] as const) {
+    for (const relPath of await listRawFiles(opts.filesDir, opts.startDate, dateOf)) {
+      result.rows += await stage(db, opts.filesDir, relPath);
       result.files += 1;
     }
   }

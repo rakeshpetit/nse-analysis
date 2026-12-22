@@ -1,0 +1,7 @@
+MKT,SERIES,SYMBOL,SECURITY,PREV_CL_PR,OPEN_PRICE,HIGH_PRICE,LOW_PRICE,CLOSE_PRICE,NET_TRDVAL,NET_TRDQTY,IND_SEC,CORP_IND,TRADES,HI_52_WK,LO_52_WK
+Y, , ,Nifty50 Value 20,     14400.20,     14400.20,     14400.20,     14400.20,     14400.20,0,0,Y, ,0,          .00,          .00
+Y, , ,NIFTY50 EQL Wgt,     32545.50,     32545.50,     32545.50,     32545.50,     32545.50,0,0,Y, ,0,          .00,          .00
+Y, , ,Nifty 50,     25278.70,     25278.70,     25278.70,     25278.70,     25278.70,0,0,Y, ,0,          .00,          .00
+Y, , ,Nifty 500,     23760.70,     23760.70,     23760.70,     23760.70,     23760.70,0,0,Y, ,0,          .00,          .00
+ , , ,NIFTY 50 Sec, , , , , , , ,Y, , , , 
+N,EQ,SETFNIF50,SBI-ETF NIFTY 50,       265.79,       266.11,       267.09,       265.05,       266.06,  278360348.56,1046416,N, ,5760,       271.15,       196.90

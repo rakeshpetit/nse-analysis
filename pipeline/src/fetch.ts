@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { unzipSync } from "fflate";
-import { MCAP_DIR } from "./config";
+import { PR_DIR } from "./config";
 
 export interface HttpResponse {
   status: number;
@@ -16,8 +16,6 @@ export interface FetchOptions {
   referenceDir: string;
   /** First Trading Day in scope (ISO date): where to start when `filesDir` has nothing in scope yet. */
   startDate: string;
-  /** First Trading Day whose Market Cap File is fetched: there is no backfill before it. */
-  mcapStartDate: string;
   /** Today in IST (ISO date). */
   today: string;
   http: Http;
@@ -32,8 +30,8 @@ export interface FetchResult {
   saved: string[];
   /** Days NSE had no bhavcopy for (weekends, holidays, not yet published). */
   noFile: string[];
-  /** Days NSE had no Market Cap File for. */
-  noMcapFile: string[];
+  /** Days NSE had no PR Archive for. */
+  noPrArchive: string[];
   /** Everything that went wrong, one entry per day or snapshot. */
   failures: { what: string; reason: string }[];
 }
@@ -59,41 +57,30 @@ function bhavcopyUrl(iso: string): string {
   return `https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_${day}${month}${year}.csv`;
 }
 
-function mcapFilePath(iso: string): string {
-  return path.join(MCAP_DIR, rawFilePath(iso));
-}
-
-function mcapUrl(iso: string): string {
+function prArchivePath(iso: string): string {
   const [year, month, day] = iso.split("-") as [string, string, string];
-  return `https://nsearchives.nseindia.com/archives/equities/bhavcopy/pr/PR${day}${month}${year.slice(2)}.zip`;
+  return path.join(PR_DIR, year, MONTHS[Number(month) - 1]!, `PR${day}${month}${year.slice(2)}.zip`);
 }
 
-/**
- * The Market Cap File inside NSE's PR zip: the one member named `mcap<ddmmyyyy>.csv` in any case.
- * Undefined when the body is not a zip (NSE serves HTML 404 pages with status 200) or has no such member.
- */
-function extractMarketCapFile(body: Buffer, iso: string): { zip: boolean; file?: Buffer } {
-  const [year, month, day] = iso.split("-");
-  const wanted = `mcap${day}${month}${year}.csv`;
-  let members: Record<string, Uint8Array>;
+function prArchiveUrl(iso: string): string {
+  return `https://nsearchives.nseindia.com/archives/equities/bhavcopy/pr/${path.basename(prArchivePath(iso))}`;
+}
+
+/** NSE serves HTML 404 pages with status 200. */
+function isZip(body: Buffer): boolean {
   try {
-    members = unzipSync(body, { filter: (m) => m.name.toLowerCase() === wanted });
+    unzipSync(body, { filter: () => false });
+    return true;
   } catch {
-    return { zip: false };
+    return false;
   }
-  const member = Object.values(members)[0];
-  return member ? { zip: true, file: Buffer.from(member) } : { zip: true };
 }
 
-/**
- * The date of the newest `DDMONYYYY.csv` under `dir` on or after startDate, if any. Under `files/` that
- * means Raw Files only: the Market Cap Files in `files/mcap/` are not bhavcopies.
- */
-async function latestRawFileDate(dir: string, startDate: string, skip?: string): Promise<string | undefined> {
+/** The date of the newest `DDMONYYYY.csv` Raw File under `dir` on or after startDate, if any. */
+async function latestRawFileDate(dir: string, startDate: string): Promise<string | undefined> {
   let latest: string | undefined;
   const entries = await fs.readdir(dir, { recursive: true }).catch(() => [] as string[]);
   for (const entry of entries) {
-    if (skip !== undefined && entry.split(path.sep)[0] === skip) continue;
     const m = /(?:^|[\\/])(\d{2})([A-Z]{3})(\d{4})\.csv$/.exec(entry);
     const month = m ? MONTHS.indexOf(m[2]!) : -1;
     if (!m || month < 0) continue;
@@ -101,6 +88,36 @@ async function latestRawFileDate(dir: string, startDate: string, skip?: string):
     if (iso >= startDate && (latest === undefined || iso > latest)) latest = iso;
   }
   return latest;
+}
+
+/** The newest PR Archive's date, from its `pr/YYYY/MON/PRddmmyy.zip` path. */
+async function latestPrArchiveDate(filesDir: string): Promise<string | undefined> {
+  const entries = await fs.readdir(path.join(filesDir, PR_DIR), { recursive: true }).catch(() => [] as string[]);
+  return entries
+    .map((entry) => /PR(\d{2})(\d{2})(\d{2})\.zip$/.exec(entry))
+    .filter((m) => m !== null)
+    .map((m) => `20${m[3]}-${m[2]}-${m[1]}`)
+    .sort()
+    .at(-1);
+}
+
+/** The Trading Days of the bhavcopies on disk. */
+async function bhavcopyDays(filesDir: string): Promise<Set<string>> {
+  const days = new Set<string>();
+  const entries = await fs.readdir(filesDir, { recursive: true }).catch(() => [] as string[]);
+  for (const entry of entries) {
+    if (!entry.endsWith(".csv")) continue;
+    const handle = await fs.open(path.join(filesDir, entry));
+    try {
+      // the header and first row are well within this
+      const { buffer, bytesRead } = await handle.read(Buffer.alloc(1024), 0, 1024, 0);
+      const day = bhavcopyDate(buffer.subarray(0, bytesRead));
+      if (day) days.add(day);
+    } finally {
+      await handle.close();
+    }
+  }
+  return days;
 }
 
 const exists = (file: string) => fs.access(file).then(() => true, () => false);
@@ -186,7 +203,7 @@ const SNAPSHOTS: Snapshot[] = [
  * or snapshot failing does not stop the others.
  */
 export async function fetchInputs(opts: FetchOptions): Promise<FetchResult> {
-  const result: FetchResult = { saved: [], noFile: [], noMcapFile: [], failures: [] };
+  const result: FetchResult = { saved: [], noFile: [], noPrArchive: [], failures: [] };
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   let requested = false;
   const get = async (url: string) => {
@@ -197,7 +214,7 @@ export async function fetchInputs(opts: FetchOptions): Promise<FetchResult> {
   const fail = (what: string, err: unknown) =>
     result.failures.push({ what, reason: err instanceof Error ? err.message : String(err) });
 
-  const latest = await latestRawFileDate(opts.filesDir, opts.startDate, MCAP_DIR);
+  const latest = await latestRawFileDate(opts.filesDir, opts.startDate);
   const first = latest === undefined ? opts.startDate : [opts.startDate, addDays(latest, 1 - LOOKBACK_DAYS)].sort().at(-1)!;
   for (let day = first; day <= opts.today; day = addDays(day, 1)) {
     const target = path.join(opts.filesDir, rawFilePath(day));
@@ -220,27 +237,25 @@ export async function fetchInputs(opts: FetchOptions): Promise<FetchResult> {
     }
   }
 
-  const latestMcap = await latestRawFileDate(path.join(opts.filesDir, MCAP_DIR), opts.mcapStartDate);
-  const firstMcap =
-    latestMcap === undefined ? opts.mcapStartDate : [opts.mcapStartDate, addDays(latestMcap, 1 - LOOKBACK_DAYS)].sort().at(-1)!;
-  for (let day = firstMcap; day <= opts.today; day = addDays(day, 1)) {
-    const target = path.join(opts.filesDir, mcapFilePath(day));
+  const latestPr = await latestPrArchiveDate(opts.filesDir);
+  const lookbackFrom = latestPr === undefined ? opts.startDate : addDays(latestPr, 1 - LOOKBACK_DAYS);
+  // A backfill is long enough for a request to fail well before the look-back window.
+  const tradingDays = await bhavcopyDays(opts.filesDir);
+  for (let day = opts.startDate; day <= opts.today; day = addDays(day, 1)) {
+    if (day < lookbackFrom && !tradingDays.has(day)) continue;
+    const target = path.join(opts.filesDir, prArchivePath(day));
     if (await exists(target)) continue;
     try {
-      const response = await get(mcapUrl(day));
-      if (response.status === 404) result.noMcapFile.push(day);
+      const response = await get(prArchiveUrl(day));
+      if (response.status === 404) result.noPrArchive.push(day);
       else if (response.status !== 200) throw new Error(`HTTP ${response.status}`);
+      else if (!isZip(response.body)) result.noPrArchive.push(day);
       else {
-        const { zip, file } = extractMarketCapFile(response.body, day);
-        if (!zip) result.noMcapFile.push(day);
-        else if (!file) throw new Error("no Market Cap File in the zip");
-        else {
-          await saveNew(target, file);
-          result.saved.push(path.join("files", mcapFilePath(day)));
-        }
+        await saveNew(target, response.body);
+        result.saved.push(path.join("files", prArchivePath(day)));
       }
     } catch (err) {
-      fail(`market cap ${day}`, err);
+      fail(`PR Archive ${day}`, err);
     }
   }
 
@@ -270,7 +285,7 @@ export function todayIst(now = new Date()): string {
 export function formatFetchResult(r: FetchResult): string[] {
   const lines = [`fetch: saved ${r.saved.length} file(s)`, ...r.saved.map((f) => `  ${f}`)];
   if (r.noFile.length > 0) lines.push(`  ${r.noFile.length} day(s) with no bhavcopy on NSE (weekends, holidays, not yet published)`);
-  if (r.noMcapFile.length > 0) lines.push(`  ${r.noMcapFile.length} day(s) with no Market Cap File on NSE (weekends, holidays, not yet published)`);
+  if (r.noPrArchive.length > 0) lines.push(`  ${r.noPrArchive.length} day(s) with no PR Archive on NSE (weekends, holidays, not yet published)`);
   for (const f of r.failures) lines.push(`  FAILED ${f.what}: ${f.reason}`);
   if (r.failures.length > 0) lines.push("  Run fetch again to retry the failed ones.");
   return lines;

@@ -5,12 +5,18 @@ import { daily, formatSummary } from "./daily";
 import { DECISIONS_FILE } from "./decisions";
 import { formatFetchResult, fetchInputs, todayIst } from "./fetch";
 import { nseHttp } from "./nseHttp";
-import { FILES_DIR, MCAP_START_DATE, MIGRATIONS_DIR, REFERENCE_DIR, REVIEW_DIR, START_DATE } from "./config";
+import { FILES_DIR, MIGRATIONS_DIR, NSE_REQUEST_GAP_MS, REFERENCE_DIR, REVIEW_DIR, START_DATE } from "./config";
 import type { Db } from "./db";
 import { connect } from "./db";
 import { load } from "./load";
 import { migrate } from "./migrate";
-import { formatMarketCapMismatches, marketCapMismatches, review } from "./review";
+import {
+  formatDaysWithoutBenchmark,
+  formatMarketCapMismatches,
+  marketCapMismatches,
+  review,
+  tradingDaysWithoutBenchmark,
+} from "./review";
 
 /** Downloads new Raw Files and today's Reference Snapshots; prints what happened and returns whether all went well. */
 async function fetchAll(): Promise<boolean> {
@@ -18,10 +24,9 @@ async function fetchAll(): Promise<boolean> {
     filesDir: FILES_DIR,
     referenceDir: REFERENCE_DIR,
     startDate: START_DATE,
-    mcapStartDate: MCAP_START_DATE,
     today: todayIst(),
     http: nseHttp(),
-    delayMs: 1000,
+    delayMs: NSE_REQUEST_GAP_MS,
   });
   const lines = formatFetchResult(result);
   for (const line of lines) (result.failures.length > 0 ? console.warn : console.log)(line);
@@ -78,7 +83,10 @@ const commands = {
   },
   async review(db: Db) {
     const items = await review(db, { startDate: START_DATE, referenceDir: REFERENCE_DIR, reviewDir: REVIEW_DIR });
-    const mismatchLines = formatMarketCapMismatches(await marketCapMismatches(db));
+    const informationLines = [
+      ...formatMarketCapMismatches(await marketCapMismatches(db)),
+      ...formatDaysWithoutBenchmark(await tradingDaysWithoutBenchmark(db)),
+    ];
     if (items.length === 0) console.log("Nothing to review");
     else console.log(`${items.length} open item(s):`);
     for (const item of items) {
@@ -93,7 +101,7 @@ const commands = {
         }
       }
     }
-    for (const line of mismatchLines) console.log(line);
+    for (const line of informationLines) console.log(line);
   },
 };
 

@@ -7,7 +7,7 @@ import {
   type RejectedInterpretation,
   type SkippedAction,
 } from "./adjustments";
-import { JUMP_THRESHOLD } from "./config";
+import { BENCHMARK_INDEX_NAME, JUMP_THRESHOLD } from "./config";
 import { assertAddedActionsApply, dismissBreaks, loadDecisions } from "./decisions";
 import { dropEmptySecurities, loadEquityNames, loadSecurities, loadSymbolChanges, writeSecurities, writeSecurityNames } from "./securities";
 import { withTransaction, type Db } from "./db";
@@ -101,6 +101,14 @@ const ISSUE_SIZES = `
   ) holder
   WHERE n.series IN ('EQ', 'BE') AND n.trade_date >= $1::date
   ORDER BY holder.security_id, n.trade_date, n.source_file, n.line_number`;
+
+const BENCHMARK_CLOSES = `
+  INSERT INTO core.benchmark_close (trade_date, close)
+  SELECT DISTINCT ON (trade_date) trade_date, ${nullIfBlank("close_price")}::numeric
+  FROM staged.index_row
+  WHERE lower(btrim(security)) = lower($2) AND trade_date >= $1::date
+    AND ${nullIfBlank("close_price")} IS NOT NULL
+  ORDER BY trade_date, source_file, line_number`;
 
 /** A Security has one Daily Bar a day. Two (e.g. under its old and new symbol) mean the symbol change dates are wrong. */
 async function assertOneBarPerSecurityDay(client: pg.PoolClient, startDate: string): Promise<void> {
@@ -353,7 +361,7 @@ export async function build(db: Db, opts: BuildOptions): Promise<BuildResult> {
   let plan: AdjustmentPlan = { factors: [], skipped: [], pendingTexts: [], rejected: [], pendingDemergers: [] };
   const result = await withTransaction(db, async (client) => {
     await assertNoConflicts(client, opts.startDate);
-    await client.query("TRUNCATE core.security, core.security_symbol, core.security_name, core.daily_bar, core.daily_bar_flag, core.issue_size");
+    await client.query("TRUNCATE core.security, core.security_symbol, core.security_name, core.daily_bar, core.daily_bar_flag, core.issue_size, core.benchmark_close");
     const { rows: barSymbols } = await client.query<{ symbol: string }>(
       `SELECT DISTINCT symbol FROM (${IN_SCOPE_ROWS}) n WHERE series IN ('EQ', 'BE')`,
       [opts.startDate],
@@ -390,6 +398,7 @@ export async function build(db: Db, opts: BuildOptions): Promise<BuildResult> {
     await dropEmptySecurities(client);
     await writeSecurityNames(client, opts.referenceDir ? await loadEquityNames(opts.referenceDir) : new Map());
     await client.query(ISSUE_SIZES, [opts.startDate]);
+    await client.query(BENCHMARK_CLOSES, [opts.startDate, BENCHMARK_INDEX_NAME]);
     const securities = await loadSecurities(client);
     await client.query(FLAG_BARS);
     // Rights issues are priced from the Daily Bars just built, so the plan waits for them.

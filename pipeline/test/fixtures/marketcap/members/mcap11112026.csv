@@ -1,0 +1,12 @@
+Trade Date,Symbol,Series,Security Name,Category,Last Trade Date,Face Value(Rs.),Issue Size,Close Price/Paid up value(Rs.),Market Cap(Rs.)
+11 NOV 2026,NEWCO     ,EQ,New Co Ltd          ,Equity,11 NOV 2026, 5.00,    50000000,    110.00,     5500000000.00
+11 NOV 2026,INFY      ,EQ,Infosys Limited     ,Equity,11 NOV 2026, 5.00,  4000000000,   1500.00,  6000000000000.00
+11 NOV 2026,TCS       ,BE,Tata Consultancy    ,Equity,11 NOV 2026, 5.00,  3000000000,   3000.00,  9000000000000.00
+11 NOV 2026,RELIANCE  ,EQ,Reliance Ind        ,Equity,11 NOV 2026, 5.00, 10000000000,   1000.00, 11000000000000.00
+11 NOV 2026,WIPRO     ,EQ,Wipro Limited       ,Equity,11 NOV 2026, 5.00,  5000000000,    200.00,  1004000000000.00
+11 NOV 2026,HCLTECH   ,EQ,HCL Tech            ,Equity,11 NOV 2026, 5.00,  2000000000,    100.00,   201200000000.00
+11 NOV 2026,SMCO      ,SM,Sme Co              ,Equity,11 NOV 2026, 5.00,     1000000,     10.00,       10000000.00
+11 NOV 2026,NOBARS    ,EQ,No Bars Ltd         ,Equity,11 NOV 2026, 5.00,        1000,     10.00,          10000.00
+11 NOV 2026,Listed    ,,,,,,           9,,      123456789.00
+11 NOV 2026,Permitted ,,,,,,           1,,      123456789.00
+11 NOV 2026,Total     ,,,,,,          10,,      123456789.00

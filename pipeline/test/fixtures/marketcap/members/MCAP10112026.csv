@@ -1,0 +1,6 @@
+Trade Date,Symbol,Series,Security Name,Category,Last Trade Date,Face Value(Rs.),Issue Size,Close Price/Paid up value(Rs.),Market Cap(Rs.)
+10 NOV 2026,OLDCO     ,EQ,Old Co Ltd          ,Equity,10 NOV 2026, 5.00,    50000000,    100.00,     5000000000.00
+10 NOV 2026,INFY      ,EQ,Infosys Limited     ,Equity,10 NOV 2026, 5.00,  4000000000,   1500.00,  6000000000000.00
+10 NOV 2026,Listed    ,,,,,,           9,,      123456789.00
+10 NOV 2026,Permitted ,,,,,,           1,,      123456789.00
+10 NOV 2026,Total     ,,,,,,          10,,      123456789.00

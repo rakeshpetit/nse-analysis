@@ -4,11 +4,14 @@ import { fileURLToPath } from "node:url";
 /** Trading Days before this date are out of scope (ADR 0002). */
 export const START_DATE = "2024-09-01";
 
-/** Where Market Cap Files live under the Raw Files directory. Bhavcopy code must not look in here. */
-export const MCAP_DIR = "mcap";
+/** Where PR Archives live under the Raw Files directory. */
+export const PR_DIR = "pr";
 
-/** The first Trading Day whose Market Cap File `fetch` downloads. There is no backfill before it. */
-export const MCAP_START_DATE = "2026-11-12";
+/** The Index Closes name of the Benchmark, matched whole and ignoring case. */
+export const BENCHMARK_INDEX_NAME = "Nifty 50";
+
+/** The least time between two NSE requests. */
+export const NSE_REQUEST_GAP_MS = 2000;
 
 /**
  * A day-over-day Adjusted Price move bigger than this fraction (0.2 = 20%) with no

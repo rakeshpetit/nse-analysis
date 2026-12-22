@@ -12,16 +12,9 @@ function bhavcopy(day: string): Buffer {
   return Buffer.from(`${HEADER}INFY, EQ, ${day}, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 1.00, 10, 0.10, 1, -, -`, "latin1");
 }
 
-const MCAP_HEADER = "Trade Date,Symbol,Series,Security Name,Category,Last Trade Date,Face Value(Rs.),Issue Size,Close Price/Paid up value(Rs.),Market Cap(Rs.)\r\n";
-
-/** The bytes of a Market Cap File: padded values, CRLF and no trailing newline, nothing a tidy parser would keep. */
-function mcapFile(day: string): Buffer {
-  return Buffer.from(`${MCAP_HEADER}${day},INFY    ,EQ,Infosys Limited   ,Equity,${day}, 5.00, 4000000000,   1500.00,  6000000000000.00`, "latin1");
-}
-
-/** NSE's PR zip: the Market Cap File among the other files in it. */
-function prZip(ddmmyyyy: string, mcap: Buffer, name = `mcap${ddmmyyyy}.csv`): Buffer {
-  return Buffer.from(zipSync({ [`Pd${ddmmyyyy.slice(0, 4)}${ddmmyyyy.slice(6)}.csv`]: Buffer.from("other"), [name]: mcap }));
+/** NSE's PR zip. Fetch saves it whole, so its members do not matter here. */
+function prZip(day: string): Buffer {
+  return Buffer.from(zipSync({ [`Pd${day}.csv`]: Buffer.from("index rows"), [`mcap${day}.csv`]: Buffer.from("shares") }));
 }
 
 const ok = (body: Buffer | string): HttpResponse => ({ status: 200, body: Buffer.from(body) });
@@ -33,7 +26,7 @@ const NAME_CHANGES = "SYMBOL,OLD NAME OF THE COMPANY,NEW NAME OF THE COMPANY,EFF
 const EQUITIES = "SYMBOL,NAME OF COMPANY, SERIES, DATE OF LISTING, PAID UP VALUE, MARKET LOT, ISIN NUMBER, FACE VALUE\r\nINFY,Infosys Limited,EQ,08-FEB-1995,5,1,INE009A01021,5\r\n";
 
 /** A stand-in for NSE: the bhavcopy of each listed day, nothing for any other day. */
-function nse(days: Record<string, Buffer>, overrides: Record<string, HttpResponse | Error> = {}, mcaps: Record<string, Buffer> = {}) {
+function nse(days: Record<string, Buffer>, overrides: Record<string, HttpResponse | Error> = {}, archives: Record<string, Buffer> = {}) {
   const requests: string[] = [];
   const http: Http = async (url) => {
     requests.push(url);
@@ -46,7 +39,7 @@ function nse(days: Record<string, Buffer>, overrides: Record<string, HttpRespons
     const day = /sec_bhavdata_full_(\d{2})(\d{2})(\d{4})\.csv$/.exec(url);
     if (day) return days[`${day[3]}-${day[2]}-${day[1]}`] ? ok(days[`${day[3]}-${day[2]}-${day[1]}`]!) : notFound;
     const pr = /\/pr\/PR(\d{2})(\d{2})(\d{2})\.zip$/.exec(url);
-    if (pr) return mcaps[`20${pr[3]}-${pr[2]}-${pr[1]}`] ? ok(mcaps[`20${pr[3]}-${pr[2]}-${pr[1]}`]!) : notFound;
+    if (pr) return archives[`20${pr[3]}-${pr[2]}-${pr[1]}`] ? ok(archives[`20${pr[3]}-${pr[2]}-${pr[1]}`]!) : notFound;
     if (url.includes("corporates-corporateActions")) return ok(CORPORATE_ACTIONS);
     if (url.endsWith("symbolchange.csv")) return ok(SYMBOL_CHANGES);
     if (url.endsWith("namechange.csv")) return ok(NAME_CHANGES);
@@ -69,7 +62,7 @@ beforeEach(async () => {
 afterEach(() => fs.rm(dir, { recursive: true, force: true }));
 
 function options(http: Http, extra: Partial<FetchOptions> = {}): FetchOptions {
-  return { filesDir, referenceDir, startDate: "2024-09-01", today: "2026-11-12", mcapStartDate: "2026-11-12", http, delayMs: 0, ...extra };
+  return { filesDir, referenceDir, startDate: "2024-09-01", today: "2026-11-12", http, delayMs: 0, ...extra };
 }
 const read = (...p: string[]) => fs.readFile(path.join(dir, ...p));
 const exists = (...p: string[]) => fs.access(path.join(dir, ...p)).then(() => true, () => false);
@@ -215,87 +208,81 @@ describe("politeness", () => {
     const waits: number[] = [];
     const { http, requests } = nse({});
 
-    await fetchInputs(options(http, { delayMs: 250, sleep: async (ms) => void waits.push(ms) }));
+    await fetchInputs(options(http, { startDate: "2026-11-09", delayMs: 2000, sleep: async (ms) => void waits.push(ms) }));
 
+    expect(requests.some((u) => u.includes("/pr/PR"))).toBe(true);
     expect(waits.length).toBe(requests.length - 1);
-    expect(new Set(waits)).toEqual(new Set([250]));
+    expect(new Set(waits)).toEqual(new Set([2000]));
   });
 });
 
-describe("Market Cap Files", () => {
-  const mcapPath = (...p: string[]) => ["files", "mcap", ...p];
+describe("PR Archives", () => {
+  const prPath = (day: string) => ["files", "pr", "2026", "NOV", `PR${day}1126.zip`];
+  const askedFor = (requests: string[]) => requests.filter((u) => u.includes("/pr/PR")).map((u) => /PR(\d{6})/.exec(u)![1]);
+  const from = (startDate: string) => ({ startDate });
 
-  it("saves today's Market Cap File verbatim, taken out of NSE's zip, under files/mcap/", async () => {
-    const file = mcapFile("12 NOV 2026");
-    const { http, requests } = nse({}, {}, { "2026-11-12": prZip("12112026", file) });
+  it("saves each day's zip byte for byte under files/pr/, from the start date on", async () => {
+    const zip = prZip("12112026");
+    const { http, requests } = nse({}, {}, { "2026-11-12": zip });
 
-    const result = await fetchInputs(options(http));
+    const result = await fetchInputs(options(http, from("2026-11-11")));
 
-    expect(await read(...mcapPath("2026", "NOV", "12NOV2026.csv"))).toEqual(file);
-    expect(result.saved).toContain(path.join(...mcapPath("2026", "NOV", "12NOV2026.csv")));
+    expect(await read(...prPath("12"))).toEqual(zip);
+    expect(result.saved).toContain(path.join(...prPath("12")));
     expect(requests).toContain("https://nsearchives.nseindia.com/archives/equities/bhavcopy/pr/PR121126.zip");
+    expect(askedFor(requests)).toEqual(["111126", "121126"]);
     expect(result.failures).toEqual([]);
-  });
-
-  it("finds the member whatever the case of its name (MCAP in 2024, mcap in 2026)", async () => {
-    const file = mcapFile("12 NOV 2026");
-    const { http } = nse({}, {}, { "2026-11-12": prZip("12112026", file, "MCAP12112026.csv") });
-
-    await fetchInputs(options(http));
-
-    expect(await read(...mcapPath("2026", "NOV", "12NOV2026.csv"))).toEqual(file);
-  });
-
-  it("does not go back before the start date", async () => {
-    const { http, requests } = nse({});
-
-    await fetchInputs(options(http, { mcapStartDate: "2026-11-11" }));
-
-    const days = requests.filter((u) => u.includes("/pr/PR")).map((u) => /PR(\d{6})/.exec(u)![1]);
-    expect(days).toEqual(["111126", "121126"]);
   });
 
   it("treats a 404 and an HTML page served with status 200 as no file that day, not a failure", async () => {
-    const { http } = nse({}, { PR111126: ok("<html>Not Found</html>") }, {});
+    const { http } = nse({}, { PR111126: ok("<html>Not Found</html>") });
 
-    const result = await fetchInputs(options(http, { mcapStartDate: "2026-11-11" }));
+    const result = await fetchInputs(options(http, from("2026-11-11")));
 
     expect(result.failures).toEqual([]);
-    expect(result.noMcapFile).toEqual(["2026-11-11", "2026-11-12"]);
-    expect(await exists("files", "mcap")).toBe(false);
+    expect(result.noPrArchive).toEqual(["2026-11-11", "2026-11-12"]);
+    expect(await exists("files", "pr")).toBe(false);
   });
 
-  it("reports a zip with no Market Cap File in it, and other HTTP errors", async () => {
-    const empty = Buffer.from(zipSync({ "Pd121126.csv": Buffer.from("other") }));
-    const { http } = nse({}, { PR111126: { status: 503, body: Buffer.from("busy") } }, { "2026-11-12": empty });
+  it("reports other HTTP errors", async () => {
+    const { http } = nse({}, { PR111126: { status: 503, body: Buffer.from("busy") } });
 
-    const result = await fetchInputs(options(http, { mcapStartDate: "2026-11-11" }));
+    const result = await fetchInputs(options(http, from("2026-11-11")));
 
-    expect(result.failures.map((f) => f.what)).toEqual(["market cap 2026-11-11", "market cap 2026-11-12"]);
-    expect(await exists("files", "mcap")).toBe(false);
+    expect(result.failures).toEqual([{ what: "PR Archive 2026-11-11", reason: "HTTP 503" }]);
   });
 
   it("downloads nothing new and overwrites nothing when run again", async () => {
-    const file = mcapFile("12 NOV 2026");
-    await fetchInputs(options(nse({}, {}, { "2026-11-12": prZip("12112026", file) }).http));
+    const zip = prZip("12112026");
+    await fetchInputs(options(nse({}, {}, { "2026-11-12": zip }).http, from("2026-11-12")));
 
-    const again = nse({}, {}, { "2026-11-12": prZip("12112026", Buffer.from("changed")) });
-    const result = await fetchInputs(options(again.http));
+    const again = nse({}, {}, { "2026-11-12": prZip("01012000") });
+    const result = await fetchInputs(options(again.http, from("2026-11-12")));
 
     expect(result.saved).toEqual([]);
-    expect(await read(...mcapPath("2026", "NOV", "12NOV2026.csv"))).toEqual(file);
-    expect(again.requests.filter((u) => u.includes("/pr/PR121126"))).toEqual([]);
+    expect(await read(...prPath("12"))).toEqual(zip);
+    expect(askedFor(again.requests)).toEqual([]);
   });
 
-  it("retries a day that failed while a later one was saved", async () => {
-    const zips = Object.fromEntries(
-      ["09", "10", "12"].map((d) => [`2026-11-${d}`, prZip(`${d}112026`, mcapFile(`${d} NOV 2026`))]),
-    );
-    await fetchInputs(options(nse({}, { PR101126: new Error("reset") }, zips).http, { mcapStartDate: "2026-11-09" }));
-    expect(await exists(...mcapPath("2026", "NOV", "10NOV2026.csv"))).toBe(false);
+  it("retries a recent day that failed while a later one was saved", async () => {
+    const zips = Object.fromEntries(["09", "10", "12"].map((d) => [`2026-11-${d}`, prZip(`${d}112026`)]));
+    await fetchInputs(options(nse({}, { PR101126: new Error("reset") }, zips).http, from("2026-11-09")));
+    expect(await exists(...prPath("10"))).toBe(false);
 
-    const result = await fetchInputs(options(nse({}, {}, zips).http, { mcapStartDate: "2026-11-09" }));
+    const result = await fetchInputs(options(nse({}, {}, zips).http, from("2026-11-09")));
 
-    expect(result.saved).toEqual([path.join(...mcapPath("2026", "NOV", "10NOV2026.csv"))]);
+    expect(result.saved).toEqual([path.join(...prPath("10"))]);
+  });
+
+  it("retries a Trading Day older than the look-back that has a bhavcopy and no archive, but no other old day", async () => {
+    const zips = { "2026-11-06": prZip("06112026"), "2026-11-30": prZip("30112026") };
+    const opts = { startDate: "2026-11-01", today: "2026-11-30" };
+    await fetchInputs(options(nse({}, { PR061126: new Error("reset") }, zips).http, opts));
+
+    const retry = nse({}, {}, zips);
+    await fetchInputs(options(retry.http, opts));
+
+    expect(await exists(...prPath("06"))).toBe(true);
+    expect(askedFor(retry.requests)).not.toContain("051126");
   });
 });
