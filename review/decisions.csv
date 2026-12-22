@@ -295,3 +295,7 @@ reject_action,,INOXGREEN,2026-07-31,,Estimated factor ~1.00x: treat as a normal 
 reject_action,,DALMIASUG,2025-10-31,,Estimated factor ~1.00x: treat as a normal price move
 reject_action,,NARMADA,2024-09-13,,Rights TERP factor ~1.59 overshoots real drop; replaced by observed factor
 add_action,,NARMADA,2024-09-13,1.27,Observed prev close 24.08 / open 18.95
+dismiss_break,break:APLAPOLLO:2026-11-23,,,,Real price move
+dismiss_break,break:BONLON-RE:2026-12-03,,,,Real price move
+dismiss_break,break:PRAXIS-RE3:2026-11-30,,,,Real price move
+dismiss_break,break:SUVID-RE:2026-11-16,,,,Real price move
