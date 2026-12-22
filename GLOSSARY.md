@@ -126,6 +126,14 @@ _Avoid_: risk, standard deviation (alone)
 Absolute Return divided by Volatility over the same Lookback Window. No risk-free rate is subtracted.
 _Avoid_: Sharpe ratio (it isn't the textbook one)
 
+**Averaged Sharpe Return**:
+The plain average of a Security's Sharpe Returns over the 12, 9, 6 and 3 month Lookback Windows. A Security missing any of the four has none.
+_Avoid_: composite score, blended momentum
+
+**Circuit Hit**:
+A Trading Day on which a Security closed at its upper or lower price limit. Touching the limit and closing away from it is not a Circuit Hit.
+_Avoid_: price-band hit (NSE's list, which counts touches), circuit breaker (that halts the whole market)
+
 **Benchmark**:
 The NIFTY 50 index, whose daily closes come from the Index Closes, used to measure how a Security moves with the market.
 _Avoid_: market, index (alone)
@@ -137,3 +145,7 @@ _Avoid_: correlation, market risk
 **Median Turnover**:
 A Security's median daily traded value in rupees over a Lookback Window. This is the liquidity filter.
 _Avoid_: volume (that means shares), liquidity (alone)
+
+**Market Health**:
+How broadly the liquid part of the Universe is rising or falling on a Trading Day, such as the share of Securities above their 200-day average. It is information only and never changes a Screen Result.
+_Avoid_: breadth (alone), market sentiment, regime

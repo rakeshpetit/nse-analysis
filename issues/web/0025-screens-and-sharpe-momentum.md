@@ -31,12 +31,11 @@ The first Screen, modelled on momoindiascreener's "Sharpe Based Momentum" with i
 
 Parked from the momoindiascreener bucket list, not prioritised yet:
 
-- Averaged returns (e.g. Sharpe 12-6-3, 12-9-6-3) and 12-minus-1 / 12-minus-2 month returns
-- 3, 6 and 9 month and 1 month Absolute Return, Sharpe Return and Volatility
+- Other averaged returns (e.g. Sharpe 12-6-3; 12-9-6-3 is #0029) and 12-minus-1 / 12-minus-2 month returns
+- 1 month Sharpe Return, and 1, 3, 6 and 9 month Absolute Return and Volatility as columns or filters (3, 6 and 9 month Sharpe Returns are #0028)
 - RSI factors
 - Return ÷ Beta and Sharpe ÷ Beta
 - % positive days filter
-- Circuit-hit filter (now possible from the PR Archive's price-band member)
 - Index Universes (Nifty 500, Total Market, …)
 - Market cap and price range filters; cap on Beta or Volatility
 - Screen builder: editable and saved Screens, a second and third sort Factor, "apply filters on top decile/top N", custom `A >= B` filters, column picker

@@ -10,4 +10,6 @@ Issues for the front-end in `web/`. Conventions are in [../README.md](../README.
 | 0022 | [Company names on the list and chart pages](0022-company-names.md)      | AFK  | 0019       |
 | 0025 | [Screens list and the Sharpe Based Momentum page](0025-screens-and-sharpe-momentum.md) | AFK  | 0024       |
 | 0026 | [Low Volatility and Low Beta screens](0026-low-volatility-and-low-beta.md) | AFK  | 0025       |
-| 0027 | [Check the three Screens against momoindiascreener](0027-check-screens-against-momo.md) | HITL | 0026       |
+| 0027 | [Check the Screens against momoindiascreener](0027-check-screens-against-momo.md) | HITL | 0026, 0029 |
+| 0029 | [Averaged Sharpe Momentum screen](0029-averaged-sharpe-momentum.md) | AFK  | 0026, 0028 |
+| 0030 | [Market Health page](0030-market-health.md) | AFK  | 0025, 0028 |

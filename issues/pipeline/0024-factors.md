@@ -4,11 +4,11 @@ type: AFK
 blocked_by: ["0023"]
 ---
 
-# Factors for every Trading Day from 2026-10-01
+# Factors for every Trading Day from 2025-10-01
 
 ## What to build
 
-`build` derives the Factors the three Screens need, per Security per Trading Day, for every Trading Day from a configured start date (`FACTOR_START_DATE` = 2026-10-01) up to the latest. They're rebuilt from scratch on every run, like everything else (ADR 0001, ADR 0005). Nothing ranks or filters here: that's the web's job (#0025).
+`build` derives the Factors the three Screens need, per Security per Trading Day, for every Trading Day from a configured start date (`FACTOR_START_DATE` = 2025-10-01) up to the latest. Raw Files start in September 2024, so that is about as early as the 1-year Lookback Window allows. They're rebuilt from scratch on every run, like everything else (ADR 0001, ADR 0005). Nothing ranks or filters here: that's the web's job (#0025).
 
 Every Factor uses Adjusted prices, so it measures price only, not dividends. "1 year" is a Lookback Window: it starts at the last Trading Day on or before the same calendar date a year earlier and ends on the Trading Day being computed.
 
@@ -22,7 +22,7 @@ Every Factor uses Adjusted prices, so it measures price only, not dividends. "1 
 | 52-week high | Highest Adjusted intraday high in the 1y window |
 | Median Turnover 1y | Median daily traded value in rupees in the window (bhavcopy turnover is in lakhs) |
 
-Store these with each row as well: that day's Adjusted close, that day's Series, and whether the Security is in the Universe. The Universe is EQ/BE Securities that are in NSE's equity list (`EQUITY_L` Reference Snapshot), which is what keeps ETFs and other funds out.
+Store these with each row as well: that day's Adjusted close, that day's Series, and whether the Security is in the Universe. The Universe is EQ/BE Securities that are in NSE's equity list (`EQUITY_L` Reference Snapshot), which is what keeps ETFs and other funds out. The oldest snapshot is from 2026-11-13, so companies delisted before then are missing from earlier days. That is accepted: document it in `pipeline/README.md`.
 
 **Enough history.** A Security only gets 1y Factors (all except MA 200) if it has a Daily Bar before the window starts and on at least 90% of the window's Trading Days. Otherwise they're null, so a 4-month-old IPO can't top the momentum screen. MA 200 needs 200 bars, or it's null.
 
@@ -30,7 +30,7 @@ A Security with no Daily Bar on a Trading Day has no Factor row for that day.
 
 ## Acceptance criteria
 
-- [ ] After `build`, there are Factor rows for every Trading Day from 2026-10-01 to the latest, and none before
+- [ ] After `build`, there are Factor rows for every Trading Day from 2025-10-01 to the latest, and none before
 - [ ] Changing `FACTOR_START_DATE` and rebuilding moves where the Factors start, with no other change
 - [ ] Hand-computed fixtures check each Factor, including a Security with a split inside the window (no jump in its return or Volatility)
 - [ ] A Security listed 4 months before the day gets null 1y Factors. So does one missing more than 10% of the window's Trading Days.
