@@ -243,6 +243,41 @@ describe("review", () => {
     ]);
   });
 
+  describe("a break near a round ratio", () => {
+    beforeAll(async () => {
+      await loadAndBuild(jumpsFiles, jumpsReference);
+    });
+
+    const detailOf = async (symbol: string) =>
+      (await itemsOf(jumpsReference)).find((i) => i.id === `break:${symbol}:2024-10-11`)!.detail.join("\n");
+
+    it.each([
+      ["TENCO", 10, "9.26"],
+      ["HUNDREDCO", 100, "98.04"],
+      ["FIVECO", 5, "4.81"],
+      ["TWOCO", 2, "1.92"],
+    ])("suggests a split for %s, with the row to paste", async (symbol, ratio, observed) => {
+      const detail = await detailOf(symbol);
+      expect(detail).toContain(`looks like a ${ratio}:1 split (previous close ÷ open = ${observed})`);
+      expect(detail).toContain(
+        `"add_action,break:${symbol}:2024-10-11,,,${ratio},${ratio}:1 split missing from NSE list"`,
+      );
+    });
+
+    it.each(["ODDCO", "DOWNCO", "UPCO", "WRONGCO"])("suggests nothing for %s", async (symbol) => {
+      expect(await detailOf(symbol)).not.toContain("split");
+    });
+
+    it("is resolved by pasting the suggested row", async () => {
+      const row = /"(add_action,[^"]+)"/.exec(await detailOf("TENCO"))![1]!;
+      const reviewDir = await fs.mkdtemp(path.join(os.tmpdir(), "nse-review-"));
+      scratch.push(reviewDir);
+      await fs.writeFile(path.join(reviewDir, "decisions.csv"), `decision,item,symbol,date,factor,note\n${row}\n`);
+      await build(t.db, { startDate: START_DATE, referenceDir: jumpsReference, reviewDir });
+      expect(await breaksOf("TENCO")).toEqual([]);
+    });
+  });
+
   it("lists a description with no interpretation, with the actions that use it", async () => {
     await loadAndBuild(adjustFiles, adjustReference);
     const item = (await itemsOf(adjustReference)).find((i) => i.kind === "no_interpretation")!;

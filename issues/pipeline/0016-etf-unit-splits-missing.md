@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: AFK
 blocked_by: ["0013"]
 ---
@@ -21,5 +21,13 @@ review item, with the suggested `add_action` row. Keep the decision with the rev
 
 ## Acceptance criteria
 
-- [ ] A break near a round ratio shows "looks like an N:1 split" and the row to paste
-- [ ] A break that is not near a round ratio shows no suggestion
+- [x] A break near a round ratio shows "looks like an N:1 split" and the row to paste
+- [x] A break that is not near a round ratio shows no suggestion
+
+## Outcome
+
+All sixteen already had `add_action` rows from #0013, so none was added. Rebuilt without any break
+decisions, the real data lists 85 Suspected Breaks and suggests a split on exactly those sixteen, with
+the factor each row already uses (observed ratios 9.28 to 10.33, and 97.51 and 98.60). The nearest break
+that is no split is `SETCO` at 1.80, outside the 8% tolerance on 2:1. Consolidations (`CCAVENUE`, 1/10)
+get no suggestion.

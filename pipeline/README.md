@@ -389,6 +389,11 @@ Nothing here changes prices; Review Decisions (below) are how a person rules on 
   **After a gap**: when the previous Daily Bar is more than 14 days older (`RESUMED_TRADING_GAP_DAYS`
   in `src/config.ts`), the item says the Security resumed trading rather than jumped, shows the gap
   and offers the `symbol_reused` row. Its ID is still `break:SYMBOL:DATE`.
+  **Looks like a split**: when previous close ÷ open (Adjusted) is within 8% of 2, 5, 10 or 100
+  (`UNLISTED_SPLIT_RATIOS`, `SPLIT_RATIO_TOLERANCE` in `src/config.ts`), the item says
+  "looks like an N:1 split" and gives the `add_action` row to paste into `decisions.csv`. NSE's list
+  lacks ETF unit splits. It is only a suggestion: check the prices (a bad opening print with a flat close
+  can look the same) before pasting. Consolidations get no suggestion.
 - **Action with no visible jump**: an applied action that changes prices (factor other than 1)
   where, on unadjusted bars, the first bar on/after the ex-date shows no jump of about that
   factor: neither (previous close ÷ open) nor (previous close ÷ close) is within the jump

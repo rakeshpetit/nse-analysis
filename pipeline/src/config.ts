@@ -25,6 +25,12 @@ if (!(JUMP_THRESHOLD > 0)) {
   throw new Error(`JUMP_THRESHOLD must be a positive number such as 0.2, got "${process.env.JUMP_THRESHOLD}"`);
 }
 
+/** Unit splits an ETF makes without NSE listing them (pipeline/README.md, "Review queue"). */
+export const UNLISTED_SPLIT_RATIOS = [2, 5, 10, 100];
+
+/** How far, as a fraction of the ratio, previous close ÷ open may be from it and still suggest that split. */
+export const SPLIT_RATIO_TOLERANCE = 0.08;
+
 /**
  * More calendar days than this between a Security's Daily Bars means it stopped trading (or left
  * EQ and BE) and resumed; exchange holidays never add up to it.

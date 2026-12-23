@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { barsAroundFrom, planAdjustments, type AdjustmentPlan } from "./adjustments";
-import { RESUMED_TRADING_GAP_DAYS } from "./config";
+import { RESUMED_TRADING_GAP_DAYS, SPLIT_RATIO_TOLERANCE, UNLISTED_SPLIT_RATIOS } from "./config";
 import { loadDecisions } from "./decisions";
 import type { Db } from "./db";
 import { loadSecurities } from "./securities";
@@ -123,6 +123,17 @@ async function demergerItems(db: Db, plan: AdjustmentPlan): Promise<ReviewItem[]
   return items;
 }
 
+/** The line suggesting an `add_action` when a break's drop is about that of a split. */
+function splitHints(symbol: string, date: string, prevClose: number, open: number): string[] {
+  const observed = prevClose / open;
+  const ratio = UNLISTED_SPLIT_RATIOS.find((r) => Math.abs(observed / r - 1) <= SPLIT_RATIO_TOLERANCE);
+  if (ratio === undefined) return [];
+  return [
+    `looks like a ${ratio}:1 split (previous close ÷ open = ${observed.toFixed(2)}): ` +
+      `"add_action,break:${symbol}:${date},,,${ratio},${ratio}:1 split missing from NSE list"`,
+  ];
+}
+
 /** A Suspected Break's kind and wording, by whether the price moved between neighbouring days or across a long gap. */
 function breakWording(symbol: string, date: string, prevDate: string, gapDays: number) {
   if (gapDays <= RESUMED_TRADING_GAP_DAYS) {
@@ -191,6 +202,7 @@ export async function review(db: Db, opts: ReviewOptions): Promise<ReviewItem[]>
           `open ${Number(b.open).toFixed(2)} (${percent(b.open_change)}), ` +
           `close ${Number(b.close).toFixed(2)} (${percent(b.close_change)})`,
         ...hints,
+        ...splitHints(b.symbol, b.trade_date, Number(b.prev_close), Number(b.open)),
       ],
       symbol: b.symbol,
       date: b.trade_date,
