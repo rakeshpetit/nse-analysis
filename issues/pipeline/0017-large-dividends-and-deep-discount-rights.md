@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: AFK
 blocked_by: ["0013"]
 ---
@@ -22,5 +22,14 @@ review items, so a deep-discount rights issue is easy to correct.
 
 ## Acceptance criteria
 
-- [ ] A break on a dividend ex-date names the dividend
-- [ ] A rights issue whose observed jump differs from TERP by more than the threshold shows both factors
+- [x] A break on a dividend ex-date names the dividend
+- [x] A rights issue whose observed jump differs from TERP by more than the threshold shows both factors
+
+## Outcome
+
+Dividends are only named in the review item; prices are not adjusted for them. Rights items show the
+observed factor beside the TERP one.
+
+Rebuilt without any break decisions or the NARMADA rows, the real data lists 68 Suspected Breaks. One
+names a dividend (`SETCO`, Rs 13 on 2026-06-02) and one shows rights factors (`NARMADA`, TERP 1.6023,
+observed 1.2707, on its break and no-jump items). Both were already ruled in #0013, so no decision was added.

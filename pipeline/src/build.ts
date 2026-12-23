@@ -363,7 +363,7 @@ async function assertNoConflicts(client: pg.PoolClient, startDate: string): Prom
  */
 export async function build(db: Db, opts: BuildOptions): Promise<BuildResult> {
   const decisions = await loadDecisions(opts.reviewDir);
-  let plan: AdjustmentPlan = { factors: [], skipped: [], pendingTexts: [], rejected: [], pendingDemergers: [] };
+  let plan: AdjustmentPlan = { factors: [], skipped: [], pendingTexts: [], rejected: [], pendingDemergers: [], dividends: [], rightsIssues: [] };
   const result = await withTransaction(db, async (client) => {
     await assertNoConflicts(client, opts.startDate);
     await client.query("TRUNCATE core.security, core.security_symbol, core.security_name, core.daily_bar, core.daily_bar_flag, core.issue_size, core.benchmark_close");

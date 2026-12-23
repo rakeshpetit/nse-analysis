@@ -54,5 +54,33 @@
     "ndStartDate": "-",
     "ndEndDate": "-",
     "caBroadcastDate": "-"
+  },
+  {
+    "symbol": "DOWNCO",
+    "comp": "DOWNCO",
+    "series": "EQ",
+    "faceVal": "10",
+    "subject": "Interim Dividend - Rs 13 Per Share",
+    "exDate": "11-Oct-2024",
+    "recDate": "11-Oct-2024",
+    "bcStartDate": "-",
+    "bcEndDate": "-",
+    "ndStartDate": "-",
+    "ndEndDate": "-",
+    "caBroadcastDate": "-"
+  },
+  {
+    "symbol": "UPCO",
+    "comp": "UPCO",
+    "series": "EQ",
+    "faceVal": "10",
+    "subject": "Dividend - Rs 2 Per Share",
+    "exDate": "10-Oct-2024",
+    "recDate": "10-Oct-2024",
+    "bcStartDate": "-",
+    "bcEndDate": "-",
+    "ndStartDate": "-",
+    "ndEndDate": "-",
+    "caBroadcastDate": "-"
   }
 ]

@@ -89,6 +89,22 @@ export interface AdjustmentPlan {
   rejected: RejectedInterpretation[];
   /** Demergers no Review Decision has confirmed yet. They are never applied. */
   pendingDemergers: PendingDemerger[];
+  /** In-window dividends. They never adjust prices; the review queue names them. */
+  dividends: ListedDividend[];
+  rightsIssues: RightsIssue[];
+}
+
+export interface ListedDividend {
+  securityId: string;
+  exDate: string;
+  description: string;
+}
+
+export interface RightsIssue {
+  securityId: string;
+  exDate: string;
+  /** The rights issue's own factor, without other actions on the ex-date. */
+  terpFactor: Fraction;
 }
 
 /** A demerger awaiting a `confirm_demerger` Review Decision, with the estimate to judge. */
@@ -124,6 +140,8 @@ export interface Fraction {
 }
 
 const ONE: Fraction = { num: 1n, den: 1n };
+
+const DIVIDEND_DESCRIPTION = /dividend/i;
 
 const gcd = (a: bigint, b: bigint): bigint => (b === 0n ? a : gcd(b, a % b));
 
@@ -464,6 +482,7 @@ export async function planAdjustments(
   const pendingDemergers: PendingDemerger[] = [];
   const pending = new Set<string>();
   const combined = new Map<string, ExDateFactor>();
+  const rightsIssues: RightsIssue[] = [];
   for (const action of actions) {
     const interpretation = interpretations.get(action.description);
     let outcome: Outcome;
@@ -480,6 +499,9 @@ export async function planAdjustments(
       skipped.push({ symbol: action.symbol, exDate: action.exDate, description: action.description, reason: resolved.skip });
       if (resolved.pending) pendingDemergers.push(resolved.pending);
       continue;
+    }
+    if ("rights" in outcome) {
+      rightsIssues.push({ securityId: action.securityId, exDate: action.exDate, terpFactor: resolved.factor });
     }
     addFactor(combined, action.securityId, action.exDate, resolved);
   }
@@ -507,5 +529,7 @@ export async function planAdjustments(
   }
   skipped.sort((a, b) => a.exDate.localeCompare(b.exDate) || a.symbol.localeCompare(b.symbol));
   pendingDemergers.sort((a, b) => a.exDate.localeCompare(b.exDate) || a.symbol.localeCompare(b.symbol));
-  return { factors, skipped, pendingTexts: [...pending].sort(), rejected, pendingDemergers };
+  // From `listed`: a dividend was still paid on an ex-date whose actions a person rejected.
+  const dividends = listed.filter((action) => DIVIDEND_DESCRIPTION.test(action.description));
+  return { factors, skipped, pendingTexts: [...pending].sort(), rejected, pendingDemergers, dividends, rightsIssues };
 }

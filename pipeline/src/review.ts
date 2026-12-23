@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { barsAroundFrom, planAdjustments, type AdjustmentPlan } from "./adjustments";
+import { barsAroundFrom, planAdjustments, type AdjustmentPlan, type BarsAround, type Fraction, type RightsIssue } from "./adjustments";
 import { RESUMED_TRADING_GAP_DAYS, SPLIT_RATIO_TOLERANCE, UNLISTED_SPLIT_RATIOS } from "./config";
 import { loadDecisions } from "./decisions";
 import type { Db } from "./db";
@@ -153,6 +153,38 @@ function breakWording(symbol: string, date: string, prevDate: string, gapDays: n
   };
 }
 
+/** The lines about what NSE lists as going ex after `prevDate`, up to and including a Suspected Break's `date`. */
+async function exDateHints(
+  barsAround: BarsAround,
+  plan: AdjustmentPlan,
+  securityId: string,
+  prevDate: string,
+  date: string,
+): Promise<string[]> {
+  const inBreak = (e: { securityId: string; exDate: string }) =>
+    e.securityId === securityId && e.exDate > prevDate && e.exDate <= date;
+  const hints = plan.dividends.filter(inBreak).map((d) => `"${d.description}" goes ex on ${d.exDate}`);
+  for (const rights of plan.rightsIssues.filter(inBreak)) {
+    hints.push(...(await rightsHints(barsAround, plan, rights)));
+  }
+  return hints;
+}
+
+/** TERP's factor beside the one the market showed: a deep-discount issue often moves by much less. */
+async function rightsHints(barsAround: BarsAround, plan: AdjustmentPlan, rights: RightsIssue): Promise<string[]> {
+  const { prev, next } = await barsAround(rights.securityId, rights.exDate);
+  if (!prev || !next || !(Number(next.open) > 0)) return [];
+  const shown = ({ num, den }: Fraction) => (Number(num) / Number(den)).toFixed(4);
+  const terp = shown(rights.terpFactor);
+  const applied = shown(plan.factors.find((f) => f.securityId === rights.securityId && f.exDate === rights.exDate)!.factor);
+  return [
+    `rights issue going ex on ${rights.exDate}: TERP factor ${terp}, ` +
+      `observed factor ${(Number(prev.close) / Number(next.open)).toFixed(4)} ` +
+      `(previous close ${price(prev.close)} ÷ ex-date open ${price(next.open)})` +
+      (applied === terp ? "" : `; factor applied that day ${applied}`),
+  ];
+}
+
 /**
  * Every open item for a human, from the latest `build`: Suspected Breaks, actions
  * with no visible jump, demergers awaiting confirmation, descriptions with no Action Interpretation and
@@ -190,6 +222,15 @@ export async function review(db: Db, opts: ReviewOptions): Promise<ReviewItem[]>
      FROM adjusted.action_without_jump ORDER BY symbol, ex_date`,
   );
 
+  const barsAround = barsAroundFrom(db);
+  const plan = await planAdjustments(
+    opts.referenceDir,
+    opts.startDate,
+    await loadDecisions(opts.reviewDir),
+    await loadSecurities(db),
+    barsAround,
+  );
+
   const items: ReviewItem[] = [];
   for (const b of breaks.rows) {
     const { kind, summary, hints } = breakWording(b.symbol, b.trade_date, b.prev_trade_date, b.gap_days);
@@ -203,6 +244,7 @@ export async function review(db: Db, opts: ReviewOptions): Promise<ReviewItem[]>
           `close ${Number(b.close).toFixed(2)} (${percent(b.close_change)})`,
         ...hints,
         ...splitHints(b.symbol, b.trade_date, Number(b.prev_close), Number(b.open)),
+        ...(await exDateHints(barsAround, plan, b.security_id, b.prev_trade_date, b.trade_date)),
       ],
       symbol: b.symbol,
       date: b.trade_date,
@@ -210,6 +252,7 @@ export async function review(db: Db, opts: ReviewOptions): Promise<ReviewItem[]>
     });
   }
   for (const a of noJump.rows) {
+    const rights = plan.rightsIssues.filter((r) => r.securityId === a.security_id && r.exDate === a.ex_date);
     items.push({
       id: `no-jump:${a.symbol}:${a.ex_date}`,
       kind: "action_without_jump",
@@ -217,19 +260,13 @@ export async function review(db: Db, opts: ReviewOptions): Promise<ReviewItem[]>
       detail: [
         `Factor ${Number(a.factor)}; close before ${Number(a.prev_close).toFixed(2)}, ` +
           `open ${Number(a.open).toFixed(2)}, close ${Number(a.close).toFixed(2)} (unadjusted)`,
+        ...(await Promise.all(rights.map((r) => rightsHints(barsAround, plan, r)))).flat(),
       ],
       symbol: a.symbol,
       date: a.ex_date,
       prices: await pricesAround(db, a.security_id, a.ex_date),
     });
   }
-  const plan = await planAdjustments(
-    opts.referenceDir,
-    opts.startDate,
-    await loadDecisions(opts.reviewDir),
-    await loadSecurities(db),
-    barsAroundFrom(db),
-  );
   items.push(...(await demergerItems(db, plan)), ...interpretationItems(plan));
   return items;
 }

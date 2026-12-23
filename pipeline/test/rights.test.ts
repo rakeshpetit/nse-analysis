@@ -31,6 +31,9 @@ const exDateFactor = async (symbol: string) =>
     )
   ).rows.map((r) => [r.factor_num, r.factor_den]);
 
+const detailOf = async (id: string) =>
+  (await review(t.db, { startDate: START_DATE, referenceDir })).find((i) => i.id === id)!.detail.join("\n");
+
 describe("Rights issues", () => {
   it("divides the prior close by TERP", async () => {
     // Rights 13:118 at 318, prior close 400: TERP = (118 * 400 + 13 * 318) / 131 = 51334 / 131,
@@ -60,7 +63,24 @@ describe("Rights issues", () => {
     expect(rows.map((r) => r.symbol)).not.toContain("RIGHTHB");
     expect(await exDateFactor("RIGHTHB")).toEqual([["8", "5"]]);
     const items = (await review(t.db, { startDate: START_DATE, referenceDir })).map((i) => i.id);
-    expect(items.filter((id) => id.startsWith("no-jump:"))).toEqual([]);
+    expect(items.filter((id) => id.startsWith("no-jump:RIGHT"))).toEqual([]);
+  });
+
+  // Rights 9:5 at 10 on a prior close of 24: TERP = 15, factor 1.6; the open of 19 gives 24 / 19.
+  it.each(["break:DEEPDISC:2024-10-28", "no-jump:DEEPDISC:2024-10-28"])(
+    "shows the observed factor beside the TERP factor in %s",
+    async (id) => {
+      expect(await detailOf(id)).toContain(
+        "rights issue going ex on 2024-10-28: TERP factor 1.6000, observed factor 1.2632 (previous close 24.00 ÷ ex-date open 19.00)",
+      );
+      expect(await detailOf(id)).not.toContain("applied that day");
+    },
+  );
+
+  it("also shows the factor applied that day when another action shares the ex-date", async () => {
+    expect(await detailOf("break:DEEPBON:2024-10-28")).toContain(
+      "TERP factor 1.6000, observed factor 2.5263 (previous close 24.00 ÷ ex-date open 9.50); factor applied that day 3.2000",
+    );
   });
 
   it("rejects a rights interpretation without an issue price for its shape, and does not guess", async () => {

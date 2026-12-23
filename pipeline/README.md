@@ -394,6 +394,14 @@ Nothing here changes prices; Review Decisions (below) are how a person rules on 
   "looks like an N:1 split" and gives the `add_action` row to paste into `decisions.csv`. NSE's list
   lacks ETF unit splits. It is only a suggestion: check the prices (a bad opening print with a flat close
   can look the same) before pasting. Consolidations get no suggestion.
+  **Dividends**: they are not Corporate Actions and never adjust a price (GLOSSARY.md). When NSE lists one
+  going ex after the previous Daily Bar, up to and including the break's date, the item quotes it, so a
+  large payout can be dismissed.
+  **Rights issues**: an item for a break or a missing jump over a rights ex-date shows the TERP factor
+  beside the observed one (previous close ÷ ex-date open, unadjusted), and the factor applied that day if
+  other actions share it. A deep-discount issue often moves far less than TERP says: to use the market's
+  factor, add a `reject_action` and an `add_action` for the ex-date. `reject_action` drops every action
+  listed that day, so the `add_action` factor must cover them all, which the observed factor does.
 - **Action with no visible jump**: an applied action that changes prices (factor other than 1)
   where, on unadjusted bars, the first bar on/after the ex-date shows no jump of about that
   factor: neither (previous close ÷ open) nor (previous close ÷ close) is within the jump

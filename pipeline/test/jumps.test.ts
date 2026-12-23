@@ -243,6 +243,27 @@ describe("review", () => {
     ]);
   });
 
+  describe("a break on a dividend ex-date", () => {
+    beforeAll(async () => {
+      await loadAndBuild(jumpsFiles, jumpsReference);
+    });
+
+    const detailOf = async (symbol: string) =>
+      (await itemsOf(jumpsReference)).find((i) => i.id === `break:${symbol}:2024-10-11`)!.detail.join("\n");
+
+    it("names the dividend", async () => {
+      expect(await detailOf("DOWNCO")).toContain('"Interim Dividend - Rs 13 Per Share" goes ex on 2024-10-11');
+    });
+
+    it("leaves out a dividend that went ex on or before the previous Daily Bar", async () => {
+      expect(await detailOf("UPCO")).not.toContain("Dividend");
+    });
+
+    it("names no rights issue where there is none", async () => {
+      expect(await detailOf("WRONGCO")).not.toContain("TERP");
+    });
+  });
+
   describe("a break near a round ratio", () => {
     beforeAll(async () => {
       await loadAndBuild(jumpsFiles, jumpsReference);
