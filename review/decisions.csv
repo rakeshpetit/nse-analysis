@@ -1,205 +1,26 @@
 decision,item,symbol,date,factor,note
-dismiss_break,break:3IINFO-RE:2025-10-08,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:5PAISA-RE:2026-03-30,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:5PAISA-RE:2026-04-01,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:AKSH-RE:2024-09-10,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:AKSH-RE:2024-09-11,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:ASTEC-RE:2025-07-15,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:ASTEC-RE:2025-07-16,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:ASTEC-RE:2025-07-17,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:ASTEC-RE:2025-07-18,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:ATAL-RE:2024-09-03,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:ATAL-RE:2024-09-04,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:ATL-RE:2025-11-27,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:AVG-RE:2026-06-02,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:AVG-RE:2026-06-03,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:AVON-RE:2024-12-24,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:AVON-RE:2024-12-26,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:BAIDFIN-RE:2025-11-26,,,,Rights entitlement ticker: genuine price discovery
 add_action,break:BANKNIFTY1:2026-02-27,,,10,Unit split 10:1 missing from NSE list (prev close / open = 9.9)
-dismiss_break,break:BASML-RE1:2025-05-14,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:BASML-RE1:2025-05-15,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:BASML-RE1:2025-05-19,,,,Rights entitlement ticker: genuine price discovery
 dismiss_break,break:BFUTILITIE:2026-04-21,,,,Trading resumed after 179 days; check symbol was not reused
-dismiss_break,break:BHANDA-RE2:2026-03-09,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:BHANDA-RE2:2026-03-10,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:BHANDA-RE2:2026-03-11,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:BHANDA-RE2:2026-03-12,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:BHANDA-RE2:2026-03-13,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:BHANDA-RE2:2026-03-16,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:BTML-RE1:2025-04-16,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:BTML-RE1:2025-04-17,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:BTML-RE1:2025-04-21,,,,Rights entitlement ticker: genuine price discovery
 dismiss_break,break:BURNPUR:2026-08-11,,,,Trading resumed after 559 days; check symbol was not reused
-dismiss_break,break:CALSOFT-RE:2025-01-27,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:CALSOFT-RE:2025-01-28,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:CAMLIN-RE:2025-01-21,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:CAPTRU-RE:2025-06-26,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:CAPTRU-RE:2025-06-27,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:CAPTRU-RE:2025-06-30,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:CAPTRU-RE:2025-07-14,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:CAPTRU-RE1:2025-10-21,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:CAPTRU-RE1:2025-11-07,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:CENTEXT-RE:2026-09-29,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:CENTEXT-RE:2026-09-30,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:CENTEXT-RE:2026-10-08,,,,Rights entitlement ticker: genuine price discovery
 add_action,break:CONS:2026-02-27,,,10,Unit split 10:1 missing from NSE list (prev close / open = 9.9)
-dismiss_break,break:CYBER-RE:2025-08-19,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:DAVAN-RE1:2025-08-18,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:DAVAN-RE1:2025-08-19,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:DELPH-RE:2025-10-28,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:DELPH-RE:2025-10-29,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:DELPH-RE:2025-10-31,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:DHAN-RE:2025-01-09,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:DHAN-RE:2025-01-10,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:DHAN-RE:2025-01-13,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:DUCON-RE:2024-09-16,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:DUCON-RE:2024-09-18,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:DUCON-RE:2024-09-19,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:DUCON-RE1:2026-09-04,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:ESSEN-RE3:2026-06-01,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:ESSEN-RE3:2026-06-04,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:ESSEN-RE3:2026-06-05,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:FUSI-RE:2025-04-17,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:FUSI-RE:2025-04-21,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:GANGAFO-RE:2026-07-13,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:GANGAFO-RE:2026-07-14,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:GATDVR-RE:2025-05-07,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:GATDVR-RE:2025-05-08,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:GATDVR-RE:2025-05-09,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:GATECH-RE1:2025-05-07,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:GATECH-RE1:2025-05-08,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:GATECH-RE1:2025-05-09,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:GLOBE-RE1:2025-01-27,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:GLOBE-RE1:2025-01-28,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:GLOBE-RE1:2025-01-29,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:GLOBE-RE1:2025-01-31,,,,Rights entitlement ticker: genuine price discovery
 add_action,break:GOLDADD:2026-08-28,,,10,Unit split 10:1 missing from NSE list (prev close / open = 9.9)
 add_action,break:GROWWGOLD:2026-02-06,,,10,Unit split 10:1 missing from NSE list (prev close / open = 10.3)
 add_action,break:GROWWSLVR:2026-02-06,,,10,Unit split 10:1 missing from NSE list (prev close / open = 10.1)
-dismiss_break,break:GVPTECH-RE:2025-07-15,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:GVPTECH-RE:2025-07-16,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:GVPTECH-RE:2025-07-17,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:GVPTECH-RE:2025-07-18,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:HCG-RE:2026-03-12,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:HCG-RE:2026-03-13,,,,Rights entitlement ticker: genuine price discovery
 add_action,break:HEALTHADD:2026-07-03,,,10,Unit split 10:1 missing from NSE list (prev close / open = 9.8)
-dismiss_break,break:HILTON-RE1:2026-01-06,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:HILTON-RE2:2026-03-09,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:HILTON-RE2:2026-03-10,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:INDO-RE2:2025-12-02,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:INDO-RE2:2025-12-03,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:INDO-RE2:2025-12-04,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:INOXWI-RE:2025-08-08,,,,Rights entitlement ticker: genuine price discovery
 add_action,break:IVZINGOLD:2026-04-30,,,100,Unit split 100:1 missing from NSE list (prev close / open = 98.6)
 add_action,break:IVZINNIFTY:2026-07-31,,,10,Unit split 10:1 missing from NSE list (prev close / open = 10.1)
-dismiss_break,break:JYOTI-RE1:2025-02-18,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:JYOTI-RE1:2025-02-24,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:JYOTI-RE1:2025-02-25,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:KILITC-RE:2025-07-31,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:KRISHFL-RE:2025-12-29,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:KRISHFL-RE:2025-12-30,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:KSHITIJ-RE:2026-08-28,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:KSHITIJ-RE:2026-08-31,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:KSHITIJ-RE:2026-09-01,,,,Rights entitlement ticker: genuine price discovery
 add_action,break:LICMFGOLD:2026-03-06,,,100,Unit split 100:1 missing from NSE list (prev close / open = 97.5)
-dismiss_break,break:LLOYDS-RE1:2025-05-26,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:MAHAPE-RE:2026-04-06,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:MAXIND-RE:2025-05-12,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:MAXIND-RE:2025-05-13,,,,Rights entitlement ticker: genuine price discovery
 dismiss_break,break:MBECL:2026-09-01,,,,Trading resumed after 704 days; check symbol was not reused
 add_action,break:MIDCAP:2026-02-27,,,10,Unit split 10:1 missing from NSE list (prev close / open = 9.7)
 add_action,break:MIDQ50ADD:2026-07-03,,,10,Unit split 10:1 missing from NSE list (prev close / open = 9.9)
-dismiss_break,break:MIRC-RE:2025-07-15,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:MITTAL-RE1:2024-10-15,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:MITTAL-RE1:2024-10-16,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:MOKSH-RE:2024-12-31,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:MOKSH-RE:2025-01-01,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:NARMA-RE:2024-10-01,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:NARMA-RE:2024-10-03,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:NATCO-RE:2026-10-13,,,,Rights entitlement ticker: genuine price discovery
 dismiss_break,break:NEUEON:2025-12-23,,,,Trading resumed after 463 days; check symbol was not reused
 add_action,break:NV20:2026-02-27,,,10,Unit split 10:1 missing from NSE list (prev close / open = 9.4)
-dismiss_break,break:OLAELEC-RE:2026-10-23,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:OLAELEC-RE:2026-10-26,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:ONECAP-RE:2026-02-24,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:ONECAP-RE:2026-02-25,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:ORIENT-RE:2024-09-20,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:ORIENT-RE:2024-09-23,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:ORIENT-RE:2024-09-24,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:ORIENT-RE:2024-09-25,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:PATELEG-RE:2025-12-15,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:PATELEG-RE:2025-12-16,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:PATINT-RE2:2024-09-25,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:PRABHA-RE:2026-03-23,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:PRABHA-RE:2026-03-24,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:PRAXIS-RE2:2025-08-08,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:PRAXIS-RE2:2025-08-11,,,,Rights entitlement ticker: genuine price discovery
 add_action,break:PSUBANK:2026-07-10,,,10,Unit split 10:1 missing from NSE list (prev close / open = 9.8)
 add_action,break:QNIFTY:2026-02-13,,,10,Unit split 10:1 missing from NSE list (prev close / open = 9.9)
-dismiss_break,break:RATNA-RE:2026-09-03,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:RELTD-RE:2026-06-18,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:RELTD-RE:2026-06-19,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SADHNA-RE:2026-03-02,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SADHNA-RE:2026-03-04,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SARVES-RE:2025-09-03,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SARVES-RE:2025-09-04,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SARVES-RE:2025-09-10,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SEPC-RE3:2025-06-10,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SEPC-RE3:2025-06-11,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SEPC-RE3:2025-06-12,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SHAH-RE1:2026-06-12,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SHAH-RE1:2026-06-15,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SHAH-RE1:2026-06-16,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SHANTI-RE:2026-08-17,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SHANTI-RE:2026-08-18,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SHIVAM-RE1:2026-10-29,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SHIVAM-RE1:2026-10-30,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SICAL-RE:2026-03-02,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SICAL-RE:2026-03-04,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SICAL-RE:2026-03-05,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SIKKO-RE:2024-12-24,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SIKKO-RE:2024-12-26,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SIKKO-RE:2024-12-27,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SIKKO-RE:2024-12-30,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SIKKO-RE:2024-12-31,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SIKKO-RE:2025-01-01,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SILGO-RE1:2026-01-16,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SILGO-RE1:2026-01-22,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SILGO-RE1:2026-01-23,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SILGO-RE1:2026-01-27,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SILGO-RE1:2026-01-28,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SILGO-RE1:2026-01-30,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SILGO-RE1:2026-02-02,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SILGO-RE1:2026-02-05,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SILGO-RE1:2026-02-06,,,,Rights entitlement ticker: genuine price discovery
 add_action,break:SILVER1:2026-02-27,,,10,Unit split 10:1 missing from NSE list (prev close / open = 9.3)
 add_action,break:SILVERADD:2026-08-28,,,10,Unit split 10:1 missing from NSE list (prev close / open = 9.5)
-dismiss_break,break:SPAND-RE:2025-08-04,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:STALL-RE:2026-02-23,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SUMEET-RE:2026-06-23,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:SUMEET-RE:2026-06-24,,,,Rights entitlement ticker: genuine price discovery
 dismiss_break,break:SUMEETINDS:2025-06-19,,,,Trading resumed after 245 days; check symbol was not reused
 dismiss_break,break:TAKE:2025-06-23,,,,Trading resumed after 151 days; check symbol was not reused
-dismiss_break,break:THANG-RE:2025-02-24,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:THANG-RE:2025-02-25,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:TIL-RE1:2026-04-01,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:TTL-RE:2025-07-18,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:TTL-RE:2025-07-21,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:TTL-RE:2025-07-23,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:UGRO-RE:2025-06-17,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:UGRO-RE:2025-06-18,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:UTKAR-RE:2025-10-27,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:VALIANT-RE:2025-07-30,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:VARDM-RE:2024-09-16,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:VARDM-RE:2024-09-24,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:VHLTD-RE:2024-12-13,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:VHLTD-RE:2024-12-16,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:VHLTD-RE1:2026-09-04,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:VHLTD-RE1:2026-09-07,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:VINEET-RE:2026-01-02,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:VINEET-RE:2026-01-05,,,,Rights entitlement ticker: genuine price discovery
-dismiss_break,break:VINNY-RE:2024-09-03,,,,Rights entitlement ticker: genuine price discovery
 dismiss_break,break:ADANIENT:2024-11-21,,,,Genuine price move
 dismiss_break,break:ADANIGREEN:2024-11-29,,,,Genuine price move
 dismiss_break,break:AXISILVER:2026-01-30,,,,Genuine price move
@@ -296,6 +117,3 @@ reject_action,,DALMIASUG,2025-10-31,,Estimated factor ~1.00x: treat as a normal 
 reject_action,,NARMADA,2024-09-13,,Rights TERP factor ~1.59 overshoots real drop; replaced by observed factor
 add_action,,NARMADA,2024-09-13,1.27,Observed prev close 24.08 / open 18.95
 dismiss_break,break:APLAPOLLO:2026-11-23,,,,Real price move
-dismiss_break,break:BONLON-RE:2026-12-03,,,,Real price move
-dismiss_break,break:PRAXIS-RE3:2026-11-30,,,,Real price move
-dismiss_break,break:SUVID-RE:2026-11-16,,,,Real price move

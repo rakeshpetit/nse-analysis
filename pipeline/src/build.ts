@@ -7,7 +7,7 @@ import {
   type RejectedInterpretation,
   type SkippedAction,
 } from "./adjustments";
-import { BENCHMARK_INDEX_NAME, FACTOR_START_DATE, JUMP_THRESHOLD } from "./config";
+import { BENCHMARK_INDEX_NAME, FACTOR_START_DATE, JUMP_THRESHOLD, RIGHTS_ENTITLEMENT_SYMBOL_PATTERN } from "./config";
 import { assertAddedActionsApply, dismissBreaks, loadDecisions } from "./decisions";
 import { dropEmptySecurities, loadEquityNames, loadSecurities, loadSymbolChanges, writeSecurities, writeSecurityNames } from "./securities";
 import { withTransaction, type Db } from "./db";
@@ -219,7 +219,7 @@ async function flagPrevClose(client: pg.PoolClient): Promise<void> {
 
 async function buildReviewLeads(client: pg.PoolClient, jumpThreshold: number): Promise<void> {
   await client.query("TRUNCATE adjusted.suspected_break");
-  await client.query(SUSPECTED_BREAKS, [jumpThreshold]);
+  await client.query(SUSPECTED_BREAKS, [jumpThreshold, RIGHTS_ENTITLEMENT_SYMBOL_PATTERN]);
   await client.query("TRUNCATE adjusted.action_without_jump");
   await client.query(ACTIONS_WITHOUT_JUMP, [jumpThreshold]);
 }
@@ -228,6 +228,7 @@ async function buildReviewLeads(client: pg.PoolClient, jumpThreshold: number): P
  * Suspected Breaks: Adjusted Prices already carry every applied Adjustment
  * Factor, so a move still bigger than the threshold (open or close against the
  * previous Daily Bar's close, up or down) is one no applied action explains.
+ * Rights-entitlement tickers are left out (pipeline/README.md, "Review queue").
  */
 const SUSPECTED_BREAKS = `
   INSERT INTO adjusted.suspected_break
@@ -242,6 +243,7 @@ const SUSPECTED_BREAKS = `
     WINDOW w AS (PARTITION BY security_id ORDER BY trade_date)
   ) pairs
   WHERE prev_close > 0
+    AND symbol !~ $2
     AND (abs(open / prev_close - 1) > $1 OR abs(close / prev_close - 1) > $1)`;
 
 /**

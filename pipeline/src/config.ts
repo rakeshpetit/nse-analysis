@@ -25,6 +25,9 @@ if (!(JUMP_THRESHOLD > 0)) {
   throw new Error(`JUMP_THRESHOLD must be a positive number such as 0.2, got "${process.env.JUMP_THRESHOLD}"`);
 }
 
+/** Ends the symbol of a rights-entitlement ticker (`SILGO-RE`, `BHANDA-RE2`), as a Postgres regex. */
+export const RIGHTS_ENTITLEMENT_SYMBOL_PATTERN = "-RE[0-9]*$";
+
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 /** Directory holding the Raw Files. Override with FILES_DIR. */

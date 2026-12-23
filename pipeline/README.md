@@ -375,6 +375,11 @@ Nothing here changes prices; Review Decisions (below) are how a person rules on 
   the jump threshold (20% by default, up or down; `JUMP_THRESHOLD` env, `build`'s `jumpThreshold`
   option, or `JUMP_THRESHOLD` in `src/config.ts`) away from the previous Daily Bar's close.
   Reported on the later day.
+  **Rights-entitlement tickers** (symbol ending `-RE` or `-RE<n>`, e.g. `SILGO-RE1`) are never
+  Suspected Breaks: they trade for a few weeks at most around a rights issue, often at tiny prices, so
+  large daily moves are genuine. No company's own symbol ends that way; symbols that only contain
+  `-RE`, or have another hyphenated ending (`BAJAJ-AUTO`), are not affected. Their Daily Bars are kept,
+  and a `dismiss_break` row for one fails the build like any other with no break to dismiss.
 - **Action with no visible jump**: an applied action that changes prices (factor other than 1)
   where, on unadjusted bars, the first bar on/after the ex-date shows no jump of about that
   factor: neither (previous close ÷ open) nor (previous close ÷ close) is within the jump

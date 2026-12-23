@@ -46,6 +46,10 @@ _Avoid_: stock (when precision matters), ticker, scrip
 NSE's code for the trading segment a symbol trades in on a given day (EQ, BE, SM, GS, ...). Only EQ and BE are in scope; a Security moving between them stays the same Security.
 _Avoid_: segment, category
 
+**Rights Entitlement**:
+The right to subscribe to a rights issue, traded for a short while under its own ticker (the company's symbol cut to fit, then `-RE` or `-RE<n>`). It is not the company's shares, so its price moves are never Suspected Breaks.
+_Avoid_: rights share, RE stock
+
 ## Prices
 
 **Daily Bar**:

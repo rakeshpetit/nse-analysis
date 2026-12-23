@@ -82,6 +82,15 @@ describe("Suspected Breaks", () => {
       expect(await breaksOf("STEADYCO")).toEqual([]);
     });
 
+    it("leave out rights-entitlement tickers", async () => {
+      expect(await breaksOf("RIGHTSCO-RE")).toEqual([]);
+      expect(await breaksOf("RIGHTSCO-RE1")).toEqual([]);
+    });
+
+    it("keep a hyphenated symbol that only contains -RE", async () => {
+      expect(await breaksOf("HYPHEN-REIT")).toEqual(["2024-10-11"]);
+    });
+
     it("stay quiet when an applied bonus explains the drop", async () => {
       expect(await breaksOf("GOODCO")).toEqual([]);
     });
@@ -203,6 +212,7 @@ describe("review", () => {
       ]),
     );
     expect(ids).not.toContain("break:STEADYCO:2024-10-11");
+    expect(ids.filter((id) => id.includes("RIGHTSCO"))).toEqual([]);
     expect(new Set(ids).size).toBe(ids.length);
   });
 

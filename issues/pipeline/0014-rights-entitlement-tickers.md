@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: AFK
 blocked_by: ["0013"]
 ---
@@ -21,6 +21,6 @@ ending in `-RE`/`-RE<n>` as its own ticker.
 
 ## Acceptance criteria
 
-- [ ] A rights-entitlement ticker's moves never appear as open review items
-- [ ] A normal Security with an unexplained jump still does
-- [ ] README says what is excluded and why
+- [x] A rights-entitlement ticker's moves never appear as open review items
+- [x] A normal Security with an unexplained jump still does
+- [x] README says what is excluded and why
