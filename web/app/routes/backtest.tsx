@@ -21,6 +21,7 @@ import measureStyles from "./market-health.module.css";
 import tableStyles from "./table.module.css";
 
 const NAMED_SKIPS = 10;
+const FIRST_PURCHASE_ID = "first-purchase";
 
 export async function loader({ params, request }: Route.LoaderArgs) {
   const screen = SCREENS.find((s) => s.slug === params.slug);
@@ -147,11 +148,23 @@ function Result({ backtest }: { backtest: Backtest }) {
     ],
     [values, benchmarkValues],
   );
+  const startingCount = months[0]!.bought.length;
 
   return (
     <>
       <p className={measureStyles.asOf}>
         {formatDay(days[0]!)} to {formatDay(days.at(-1)!)}
+        {startingCount > 0 && (
+          <>
+            {" · "}
+            <a
+              href={`#${FIRST_PURCHASE_ID}`}
+              onClick={() => document.getElementById(FIRST_PURCHASE_ID)?.setAttribute("open", "")}
+            >
+              See the {startingCount === 1 ? "starting stock" : `${startingCount} starting stocks`}
+            </a>
+          </>
+        )}
       </p>
       <dl className={measureStyles.measures}>
         <Measure label="Final value">{formatRupees(backtest.finalValue)}</Measure>
@@ -174,9 +187,9 @@ function Result({ backtest }: { backtest: Backtest }) {
       </p>
       <MarketChart title="Value at each day’s close" dates={days} series={series} format={formatRupees} />
       <h2>Months</h2>
-      {[...months].reverse().map((month, i) => (
-        // Keyed by the whole run so that a new one opens only its own latest month.
-        <Month key={`${days[0]}:${days.at(-1)}:${month.day}`} month={month} isOpen={i === 0} />
+      {months.map((month, i) => (
+        // Keyed by the whole run so that a new one opens only its first month.
+        <Month key={`${days[0]}:${days.at(-1)}:${month.day}`} month={month} isFirst={i === 0} />
       ))}
     </>
   );
@@ -191,12 +204,15 @@ function Measure({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
-function Month({ month, isOpen }: { month: BacktestMonth; isOpen: boolean }) {
+function Month({ month, isFirst }: { month: BacktestMonth; isFirst: boolean }) {
   const { day, sold, bought, held, notes } = month;
   return (
-    <details className={styles.month} open={isOpen}>
+    <details id={isFirst ? FIRST_PURCHASE_ID : undefined} className={styles.month} open={isFirst}>
       <summary>
-        <span className={styles.monthName}>{formatMonth(day)}</span>
+        <span className={styles.monthName}>
+          {formatMonth(day)}
+          {isFirst && " · First purchase"}
+        </span>
         <span>{formatRupees(month.value)}</span>
         <span>
           Return <Change pct={month.returnPct} />

@@ -51,7 +51,7 @@ An invalid setting gets a message on the page that says what is wrong with it.
 
 - **Summary:** final value, return, NIFTY 50's return with the same seed over the same period (bought at the close before the start date, as only its closes are loaded), worst fall (the largest drop from a peak, on daily closes), number of trades, and the percentage of sales made at a profit.
 - **Chart:** daily value of the Backtest against NIFTY 50.
-- **Months:** newest first, with only the latest expanded. Each heading gives the value, the month's return, NIFTY 50's return, how many were sold and bought, and the cash.
+- **Months:** oldest first, as a Backtest is for testing a Screen from its start, not for managing a portfolio. Only the first is expanded. It is labelled "First purchase", and a link in the summary jumps to it. Each heading gives the value, the month's return, NIFTY 50's return, how many were sold and bought, and the cash.
   - **Sold:** rank when bought and now, reason, buy date and price, sell price, quantity, gain in ₹ and %. The reason is the rank ("rank 63") or the filter it failed ("below MA 200").
   - **Bought:** rank, price, quantity, amount.
   - **Held**, right after that month's Rebalance: rank, buy date and price, quantity, value, share of the portfolio, gain so far.
