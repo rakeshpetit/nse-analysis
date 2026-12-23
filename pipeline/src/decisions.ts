@@ -44,8 +44,13 @@ export interface ConfirmDemerger extends DecisionTarget {
   factor?: Fraction;
 }
 
+/** NSE gave `symbol` to another company: its bars from `date` on are a new Security. */
+export interface SymbolReused extends DecisionTarget {
+  kind: "symbol_reused";
+}
+
 /** A Review Decision: a human ruling on a flagged case (ADR 0001). */
-export type Decision = DismissBreak | RejectAction | AddAction | ConfirmDemerger;
+export type Decision = DismissBreak | RejectAction | AddAction | ConfirmDemerger | SymbolReused;
 
 /** File contents, or undefined if it does not exist. */
 async function readIfExists(file: string): Promise<string | undefined> {
@@ -92,9 +97,11 @@ function parseRow(r: Record<string, string>, where: string): Decision {
         ...(r.factor !== "" && { factor: factorOf(r.factor!, where) }),
         where,
       };
+    case "symbol_reused":
+      return { kind: "symbol_reused", ...target(r, where, "break"), where };
     default:
       throw new Error(
-        `${where}: unknown decision "${r.decision}" (expected add_action, reject_action, dismiss_break or confirm_demerger)`,
+        `${where}: unknown decision "${r.decision}" (expected add_action, reject_action, dismiss_break, confirm_demerger or symbol_reused)`,
       );
   }
 }
@@ -156,6 +163,21 @@ export async function dismissBreaks(client: pg.PoolClient, dismissals: DismissBr
   }
 }
 
+/** Whether there are Daily Bars both before `date` and on or after it. */
+async function hasBarsOnBothSides(
+  client: pg.PoolClient,
+  column: "security_id" | "symbol",
+  value: string | undefined,
+  date: string,
+): Promise<boolean> {
+  const { rows } = await client.query<{ both: boolean }>(
+    `SELECT coalesce(bool_or(trade_date < $2::date) AND bool_or(trade_date >= $2::date), false) AS both
+     FROM core.daily_bar WHERE ${column} = $1`,
+    [value, date],
+  );
+  return rows[0]!.both;
+}
+
 /**
  * An added action only changes anything if the Security has a bar before its
  * ex-date and one on or after it. Anything else is a typo (symbol or date), not a ruling.
@@ -166,14 +188,17 @@ export async function assertAddedActionsApply(
   securities: Securities,
 ): Promise<void> {
   for (const a of additions) {
-    const { rows } = await client.query(
-      `SELECT count(*) FILTER (WHERE trade_date < $2::date) AS before,
-              count(*) FILTER (WHERE trade_date >= $2::date) AS after
-       FROM core.daily_bar WHERE security_id = $1`,
-      [securities.at(a.symbol, a.date), a.date],
-    );
-    if (Number(rows[0].before) === 0 || Number(rows[0].after) === 0) {
+    if (!(await hasBarsOnBothSides(client, "security_id", securities.at(a.symbol, a.date), a.date))) {
       throw new Error(`${a.where}: ${a.symbol} has no Daily Bars on both sides of ${a.date}, so an action going ex then has no effect`);
+    }
+  }
+}
+
+/** A reused symbol needs bars for the old company before the date and for the new one from it. */
+export async function assertSymbolReusesApply(client: pg.PoolClient, reuses: SymbolReused[]): Promise<void> {
+  for (const r of reuses) {
+    if (!(await hasBarsOnBothSides(client, "symbol", r.symbol, r.date))) {
+      throw new Error(`${r.where}: ${r.symbol} has no Daily Bars on both sides of ${r.date}, so there are no two companies to tell apart`);
     }
   }
 }

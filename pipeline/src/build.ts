@@ -8,7 +8,7 @@ import {
   type SkippedAction,
 } from "./adjustments";
 import { BENCHMARK_INDEX_NAME, FACTOR_START_DATE, JUMP_THRESHOLD, RIGHTS_ENTITLEMENT_SYMBOL_PATTERN } from "./config";
-import { assertAddedActionsApply, dismissBreaks, loadDecisions } from "./decisions";
+import { assertAddedActionsApply, assertSymbolReusesApply, dismissBreaks, loadDecisions } from "./decisions";
 import { dropEmptySecurities, loadEquityNames, loadSecurities, loadSymbolChanges, writeSecurities, writeSecurityNames } from "./securities";
 import { withTransaction, type Db } from "./db";
 import { buildScreenFactors } from "./screenFactors";
@@ -372,10 +372,12 @@ export async function build(db: Db, opts: BuildOptions): Promise<BuildResult> {
       [opts.startDate],
     );
     const symbolChanges = opts.referenceDir ? await loadSymbolChanges(opts.referenceDir, opts.startDate) : [];
+    const symbolReuses = decisions.filter((d) => d.kind === "symbol_reused");
     await writeSecurities(
       client,
       barSymbols.map((r) => r.symbol),
       symbolChanges,
+      symbolReuses,
     );
     await assertOneBarPerSecurityDay(client, opts.startDate);
     const res = await client.query(
@@ -400,6 +402,7 @@ export async function build(db: Db, opts: BuildOptions): Promise<BuildResult> {
        ORDER BY symbol, trade_date, series, source_file, line_number`,
       [opts.startDate],
     );
+    await assertSymbolReusesApply(client, symbolReuses);
     await dropEmptySecurities(client);
     await writeSecurityNames(client, opts.referenceDir ? await loadEquityNames(opts.referenceDir) : new Map());
     await client.query(ISSUE_SIZES, [opts.startDate]);

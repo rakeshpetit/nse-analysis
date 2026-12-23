@@ -160,7 +160,7 @@ SELECT trade_date, close FROM core.benchmark_close ORDER BY trade_date DESC LIMI
 ## Securities and renames
 
 Every symbol with an EQ/BE Daily Bar belongs to a **Security**, whose `security_id` (`sec_` and a hash
-of the first symbol it had, so a rebuild gives the same ID) is not the symbol. `core.security_symbol`
+of the first symbol it had, or of the symbol and date for a reused one, so a rebuild gives the same ID) is not the symbol. `core.security_symbol`
 holds each Security's dated symbol history: a symbol is held from `from_date` (inclusive,
 `-infinity` for the first) to `to_date` (exclusive, `infinity` for the current one). Series is never
 part of identity, so a move between EQ and BE stays the same Security. Daily Bars, the Adjusted
@@ -187,6 +187,12 @@ renames are known and every symbol is its own Security.
   names the day, the Security and the symbols. A symbol NSE reuses for another company *inside* the
   window, after renaming it away, is only caught this way when the two overlap on a day; otherwise
   the new company's bars join the old Security. Check such cases by hand.
+- NSE publishes no list of symbols it gives to another company, so a person says so with a
+  `symbol_reused` Review Decision: bars under that symbol from its date on are a new Security, which
+  shares no prices, Corporate Actions or Factors with the old one. The old Security no longer holds
+  the symbol, so it has no company name and is not in the Universe.
+  A capital reduction or a new company name alone is not a reuse; the ISIN's issuer code (characters
+  4 to 7) stays the same for the same company.
 - A Security's ID is derived from its first symbol, so it can change if a newer snapshot reveals an
   earlier rename inside the window.
 
@@ -380,6 +386,9 @@ Nothing here changes prices; Review Decisions (below) are how a person rules on 
   large daily moves are genuine. No company's own symbol ends that way; symbols that only contain
   `-RE`, or have another hyphenated ending (`BAJAJ-AUTO`), are not affected. Their Daily Bars are kept,
   and a `dismiss_break` row for one fails the build like any other with no break to dismiss.
+  **After a gap**: when the previous Daily Bar is more than 14 days older (`RESUMED_TRADING_GAP_DAYS`
+  in `src/config.ts`), the item says the Security resumed trading rather than jumped, shows the gap
+  and offers the `symbol_reused` row. Its ID is still `break:SYMBOL:DATE`.
 - **Action with no visible jump**: an applied action that changes prices (factor other than 1)
   where, on unadjusted bars, the first bar on/after the ex-date shows no jump of about that
   factor: neither (previous close ÷ open) nor (previous close ÷ close) is within the jump
@@ -406,6 +415,7 @@ Name what a row is about either by its review item ID in `item`, or by `symbol` 
 | `reject_action`  | `no-jump:SYMBOL:EX_DATE` or symbol + ex-date  | Ignores every Corporate Action NSE lists for that Security on that ex-date.             |
 | `dismiss_break`  | `break:SYMBOL:DATE` or symbol + date          | Drops a Suspected Break that is a genuine price move. Prices are unchanged.             |
 | `confirm_demerger` | `demerger:SYMBOL:EX_DATE` or symbol + ex-date; `factor` optional | Applies a demerger NSE lists. A blank `factor` accepts the estimate (previous close ÷ ex-date open); a `factor` replaces it. |
+| `symbol_reused`  | `break:SYMBOL:DATE` or symbol + the new company's first date | Starts a new Security for the symbol from that date (see "Securities and renames"). |
 
 `factor` is a positive number or a ratio, not 1 (blank is allowed only for `confirm_demerger`): `2` (bonus 1:1), `10` (10→1 split),
 `1/10` (consolidation). It multiplies with any factor NSE lists on the same ex-date.
@@ -415,6 +425,7 @@ decision,item,symbol,date,factor,note
 add_action,break:RELIANCE:2024-10-28,,,2,Bonus 1:1 missing from the NSE list
 reject_action,,SUNEX,2024-11-03,,NSE listed it in error
 dismiss_break,break:UPCO:2024-10-11,,,,F&O stock with no price band
+symbol_reused,,NEWOWNER,2025-06-02,,Another company's ISIN
 confirm_demerger,demerger:SIEMENS:2025-04-07,,,,Estimate matches the price discovery open
 confirm_demerger,,RAYMOND,2025-05-14,3,Ratio from the scheme document
 ```
@@ -423,12 +434,13 @@ A row that does not apply makes `build` fail, naming the row, and nothing change
 an unknown decision, bad date or factor, an item of the wrong kind, a symbol with no bars
 on both sides of an added ex-date, an action to reject that NSE does not list, a demerger
 to confirm that NSE does not list (or that was rejected), an estimate to accept when there
-is none, a break to dismiss that is not there, or the same thing decided twice. A `reject_action` or
+is none, a break to dismiss that is not there, a reused symbol with no bars on both sides of the
+date, or the same thing decided twice. A `reject_action` or
 `dismiss_break` going stale (NSE drops the action, an interpretation now explains the break)
 fails the same way, so delete the row. An `add_action` is only checked for bars on both
 sides of its ex-date, not against the break it was named after, and it multiplies with any
 factor NSE lists on that ex-date: if NSE later lists the action you added, delete your row.
-Decisions are applied in this order: rejected actions leave the list, confirmed demergers
+Decisions are applied in this order: reused symbols split Securities, rejected actions leave the list, confirmed demergers
 get their factor, added actions join it, then breaks are found and dismissals applied, so a dismissal refers to a break as it
 stands after the other two. `yarn review` re-reads `decisions.csv` only for rejected
 actions and confirmed demergers; breaks come from the last `build`, so re-run it after editing decisions.

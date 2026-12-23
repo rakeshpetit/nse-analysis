@@ -25,6 +25,12 @@ if (!(JUMP_THRESHOLD > 0)) {
   throw new Error(`JUMP_THRESHOLD must be a positive number such as 0.2, got "${process.env.JUMP_THRESHOLD}"`);
 }
 
+/**
+ * More calendar days than this between a Security's Daily Bars means it stopped trading (or left
+ * EQ and BE) and resumed; exchange holidays never add up to it.
+ */
+export const RESUMED_TRADING_GAP_DAYS = 14;
+
 /** Ends the symbol of a rights-entitlement ticker (`SILGO-RE`, `BHANDA-RE2`), as a Postgres regex. */
 export const RIGHTS_ENTITLEMENT_SYMBOL_PATTERN = "-RE[0-9]*$";
 

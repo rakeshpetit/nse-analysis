@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: AFK
 blocked_by: ["0013"]
 ---
@@ -21,6 +21,14 @@ Decision to say "different company" (a new Security from that date).
 
 ## Acceptance criteria
 
-- [ ] A break after a long gap shows the gap
-- [ ] A reviewer can tell "resumed trading" from "price jumped"
-- [ ] A symbol reused by another company can be split into its own Security
+- [x] A break after a long gap shows the gap
+- [x] A reviewer can tell "resumed trading" from "price jumped"
+- [x] A symbol reused by another company can be split into its own Security
+
+## Outcome
+
+None of the six is symbol reuse, so no `symbol_reused` row was added. Each has the same company name
+in the Market Cap Files either side of the gap, and each ISIN in the September 2024 corporate-action
+list has the same issuer code as today's equity list (TAKE, not in that list, kept its Issue Size).
+`MBECL`, `SUMEETINDS` and `BURNPUR` came back with a much smaller Issue Size (a capital reduction NSE
+lists no Corporate Action for), which accounts for at least part of each jump; `NEUEON` is `NTL` renamed.

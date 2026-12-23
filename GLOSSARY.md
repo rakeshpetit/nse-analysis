@@ -39,7 +39,7 @@ _Avoid_: raw row, import row
 ## Instruments
 
 **Security**:
-One listed company's equity, followed across its whole history. It has a stable ID that is not its symbol, and a dated history of the symbols it has traded under, so a rename keeps it the same Security. Series is not part of its identity.
+One listed company's equity, followed across its whole history. It has a stable ID that is not its symbol, and a dated history of the symbols it has traded under, so a rename keeps it the same Security. A symbol NSE later gives to another company belongs to a different Security from then on. Series is not part of its identity.
 _Avoid_: stock (when precision matters), ticker, scrip
 
 **Series**:
@@ -93,7 +93,7 @@ A day-over-day price jump in the data that no recorded Corporate Action explains
 _Avoid_: anomaly, potential split
 
 **Review Decision**:
-A human ruling on a flagged case: add a missing Corporate Action, reject a wrong one, confirm a demerger's estimated factor, or dismiss a Suspected Break. Review Decisions are the only way a person changes pipeline output.
+A human ruling on a flagged case: add a missing Corporate Action, reject a wrong one, confirm a demerger's estimated factor, dismiss a Suspected Break, or say a symbol now belongs to another company. Review Decisions are the only way a person changes pipeline output.
 _Avoid_: manual fix, override, correction
 
 ## Screens

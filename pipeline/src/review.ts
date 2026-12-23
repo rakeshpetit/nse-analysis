@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import { barsAroundFrom, planAdjustments, type AdjustmentPlan } from "./adjustments";
+import { RESUMED_TRADING_GAP_DAYS } from "./config";
 import { loadDecisions } from "./decisions";
 import type { Db } from "./db";
 import { loadSecurities } from "./securities";
 
 export type ReviewKind =
   | "suspected_break"
+  | "break_after_gap"
   | "action_without_jump"
   | "demerger_estimate"
   | "no_interpretation"
@@ -121,6 +123,25 @@ async function demergerItems(db: Db, plan: AdjustmentPlan): Promise<ReviewItem[]
   return items;
 }
 
+/** A Suspected Break's kind and wording, by whether the price moved between neighbouring days or across a long gap. */
+function breakWording(symbol: string, date: string, prevDate: string, gapDays: number) {
+  if (gapDays <= RESUMED_TRADING_GAP_DAYS) {
+    return {
+      kind: "suspected_break" as const,
+      summary: `${symbol} jumped on ${date} and no applied Corporate Action explains it`,
+      hints: [],
+    };
+  }
+  return {
+    kind: "break_after_gap" as const,
+    summary: `${symbol} resumed trading on ${date} after ${gapDays} days, at a price no applied Corporate Action explains`,
+    hints: [
+      `${gapDays} days since the previous Daily Bar (${prevDate})`,
+      `if the symbol now belongs to another company: "symbol_reused,break:${symbol}:${date},,,,<note>"`,
+    ],
+  };
+}
+
 /**
  * Every open item for a human, from the latest `build`: Suspected Breaks, actions
  * with no visible jump, demergers awaiting confirmation, descriptions with no Action Interpretation and
@@ -133,13 +154,15 @@ export async function review(db: Db, opts: ReviewOptions): Promise<ReviewItem[]>
     symbol: string;
     trade_date: string;
     prev_trade_date: string;
+    gap_days: number;
     prev_close: string;
     open: string;
     close: string;
     open_change: string;
     close_change: string;
   }>(
-    `SELECT security_id, symbol, trade_date::text, prev_trade_date::text, prev_close::text, open::text, close::text,
+    `SELECT security_id, symbol, trade_date::text, prev_trade_date::text,
+            trade_date - prev_trade_date AS gap_days, prev_close::text, open::text, close::text,
             open_change::text, close_change::text
      FROM adjusted.suspected_break ORDER BY symbol, trade_date`,
   );
@@ -158,14 +181,16 @@ export async function review(db: Db, opts: ReviewOptions): Promise<ReviewItem[]>
 
   const items: ReviewItem[] = [];
   for (const b of breaks.rows) {
+    const { kind, summary, hints } = breakWording(b.symbol, b.trade_date, b.prev_trade_date, b.gap_days);
     items.push({
       id: `break:${b.symbol}:${b.trade_date}`,
-      kind: "suspected_break",
-      summary: `${b.symbol} jumped on ${b.trade_date} and no applied Corporate Action explains it`,
+      kind,
+      summary,
       detail: [
         `Adjusted close ${Number(b.prev_close).toFixed(2)} on ${b.prev_trade_date}, ` +
           `open ${Number(b.open).toFixed(2)} (${percent(b.open_change)}), ` +
           `close ${Number(b.close).toFixed(2)} (${percent(b.close_change)})`,
+        ...hints,
       ],
       symbol: b.symbol,
       date: b.trade_date,

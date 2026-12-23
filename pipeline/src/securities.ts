@@ -18,6 +18,13 @@ export interface SymbolChange {
   effective: string;
 }
 
+/** NSE gave a symbol to another company, whose first Trading Day under it is `date` or later. */
+export interface SymbolReuse {
+  symbol: string;
+  /** ISO date. */
+  date: string;
+}
+
 /** A symbol a Security held from one date until the next symbol it held. */
 export interface SymbolHolding {
   securityId: string;
@@ -111,35 +118,58 @@ function inApplyOrder(changes: SymbolChange[]): SymbolChange[] {
 
 /**
  * Who holds each symbol, and when. Every symbol in `symbols` (those with Daily Bars) or
- * named by a change starts as its own Security, held since the beginning. Changes are then
- * applied in date order: the Security holding the old symbol on that date takes the new
- * symbol from it. A symbol another Security held before keeps that earlier history. When a
+ * named by a change or reuse starts as its own Security, held since the beginning. Changes and
+ * reuses are then applied in date order, changes first within a date. A change makes the
+ * Security holding the old symbol on that date take the new symbol from it. A reuse gives the
+ * symbol to a new Security. A symbol another Security held before keeps that earlier history. When a
  * Security changes symbol twice on one day, only the last symbol is recorded in its history.
  *
  * The result may include Securities with no Daily Bars (a symbol only named by a change),
  * which the caller drops once bars are assigned.
  */
-export function planSecurities(symbols: Iterable<string>, changes: SymbolChange[]): SymbolHolding[] {
-  const holdings = new Map<string, { securityId: string; from: string; order: number }[]>();
+export function planSecurities(
+  symbols: Iterable<string>,
+  changes: SymbolChange[],
+  reuses: SymbolReuse[] = [],
+): SymbolHolding[] {
+  interface Held {
+    securityId: string;
+    from: string;
+    order: number;
+    /** When the symbol was taken away without the Security getting another one. */
+    lostOn?: string;
+  }
+  const holdings = new Map<string, Held[]>();
+  const current = new Map<string, string>(); // each Security's latest symbol so far
   let taken = 0;
   const hold = (symbol: string, securityId: string, from: string) => {
     holdings.set(symbol, [...(holdings.get(symbol) ?? []), { securityId, from, order: taken++ }]);
+    current.set(securityId, symbol);
   };
   const known = new Set(symbols);
   for (const c of changes) known.add(c.oldSymbol).add(c.newSymbol);
+  for (const r of reuses) known.add(r.symbol);
   for (const symbol of known) hold(symbol, securityIdOf(symbol), FOREVER_AGO);
 
   const holderOn = (symbol: string, date: string) => symbolHolder(holdings.get(symbol)!, date)!;
-  const current = new Map<string, string>(); // each Security's latest symbol so far
-  for (const c of inApplyOrder(changes)) {
+  const rename = (c: SymbolChange) => {
     const securityId = holderOn(c.oldSymbol, c.effective);
-    if (current.get(securityId) === c.newSymbol) continue; // already its symbol: a repeated listing
+    if (current.get(securityId) === c.newSymbol) return; // already its symbol: a repeated listing
     hold(c.newSymbol, securityId, c.effective);
-    current.set(securityId, c.newSymbol);
-  }
+  };
+  const reuse = ({ symbol, date }: SymbolReuse) => {
+    const previous = holderOn(symbol, date);
+    if (current.get(previous) === symbol) holdings.get(symbol)!.filter((h) => h.securityId === previous).at(-1)!.lostOn = date;
+    hold(symbol, securityIdOf(`${symbol} from ${date}`), date);
+  };
+  const events = [
+    ...inApplyOrder(changes).map((c) => ({ date: c.effective, apply: () => rename(c) })),
+    ...reuses.map((r) => ({ date: r.date, apply: () => reuse(r) })),
+  ].sort((a, b) => compare(a.date, b.date));
+  for (const event of events) event.apply();
 
   // Each Security's symbols in the order they were taken; one taken and replaced the same day is dropped.
-  const bySecurity = new Map<string, { symbol: string; from: string; order: number }[]>();
+  const bySecurity = new Map<string, (Held & { symbol: string })[]>();
   for (const [symbol, held] of holdings) {
     for (const h of held) bySecurity.set(h.securityId, [...(bySecurity.get(h.securityId) ?? []), { symbol, ...h }]);
   }
@@ -147,7 +177,7 @@ export function planSecurities(symbols: Iterable<string>, changes: SymbolChange[
   for (const [securityId, held] of bySecurity) {
     const byTime = held.sort((a, b) => compare(a.from, b.from) || a.order - b.order);
     const kept = byTime.filter((h, i) => byTime[i + 1]?.from !== h.from);
-    kept.forEach((h, i) => result.push({ securityId, symbol: h.symbol, from: h.from, to: kept[i + 1]?.from ?? FOREVER }));
+    kept.forEach((h, i) => result.push({ securityId, symbol: h.symbol, from: h.from, to: kept[i + 1]?.from ?? h.lostOn ?? FOREVER }));
   }
   return result;
 }
@@ -195,8 +225,13 @@ export async function loadSecurities(db: Pick<pg.Pool, "query">): Promise<Securi
  * `core.security_symbol`. Bars are not assigned here: they pick their Security up from the
  * history. Candidate Securities that end up with no bars are removed by {@link dropEmptySecurities}.
  */
-export async function writeSecurities(client: pg.PoolClient, symbols: string[], changes: SymbolChange[]): Promise<void> {
-  const holdings = planSecurities(symbols, changes);
+export async function writeSecurities(
+  client: pg.PoolClient,
+  symbols: string[],
+  changes: SymbolChange[],
+  reuses: SymbolReuse[],
+): Promise<void> {
+  const holdings = planSecurities(symbols, changes, reuses);
   await client.query("INSERT INTO core.security (security_id) SELECT DISTINCT unnest($1::text[])", [holdings.map((h) => h.securityId)]);
   await client.query(
     `INSERT INTO core.security_symbol (security_id, symbol, from_date, to_date)
