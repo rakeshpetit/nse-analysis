@@ -112,11 +112,11 @@ const sharpe = (m: number) => `r${m}.absolute_return / nullif(v${m}.volatility, 
 const FACTORS = `
   INSERT INTO adjusted.screen_factor
     (security_id, symbol, trade_date, series, close, in_universe, absolute_return_1y, volatility_1y,
-     sharpe_return_1y, sharpe_return_9m, sharpe_return_6m, sharpe_return_3m, averaged_sharpe_return,
+     positive_days_1y, sharpe_return_1y, sharpe_return_9m, sharpe_return_6m, sharpe_return_3m, averaged_sharpe_return,
      beta_1y, circuit_hits_1y, ma_20, ma_50, ma_100, ma_200, high_52w, median_turnover_1y)
   SELECT b.security_id, b.symbol, b.trade_date, b.series, b.adjusted_close,
          EXISTS (SELECT 1 FROM core.security_name n WHERE n.security_id = b.security_id),
-         r.absolute_return, year.volatility, r.absolute_return / nullif(year.volatility, 0),
+         r.absolute_return, year.volatility, year.positive_days, r.absolute_return / nullif(year.volatility, 0),
          ${SHORT_WINDOW_MONTHS.map(sharpe).join(",\n         ")},
          (r.absolute_return / nullif(year.volatility, 0) + ${SHORT_WINDOW_MONTHS.map(sharpe).join(" + ")}) / 4,
          year.beta, year.circuit_hits, b.ma_20, b.ma_50, b.ma_100, b.ma_200, year.high, year.median_turnover
@@ -125,6 +125,7 @@ const FACTORS = `
   LEFT JOIN LATERAL (
     SELECT stddev_samp(f.daily_return) FILTER (WHERE f.trade_date > w.start_12m)
              * sqrt(${TRADING_DAYS_PER_YEAR}) * 100 AS volatility,
+           avg((f.daily_return > 0)::int) FILTER (WHERE f.trade_date > w.start_12m) * 100 AS positive_days,
            regr_slope(f.paired_return, f.bench_return) FILTER (WHERE f.trade_date > w.start_12m) AS beta,
            count(*) FILTER (WHERE f.trade_date > w.start_12m AND f.is_circuit_hit) AS circuit_hits,
            max(f.high) AS high,

@@ -1,6 +1,6 @@
 import { data, Form, Link, useSubmit } from "react-router";
 import { getDb, screenResult } from "../data.server";
-import { formatCrore, formatDay, formatPercent, formatPrice, formatRatio } from "../format";
+import { formatCrore, formatDay, formatPercent, formatPositiveDays, formatPrice, formatRatio } from "../format";
 import { parseShownCount, SCREEN_SHOWN_COUNTS, SCREENS } from "../screens";
 import type { Route } from "./+types/screen";
 import styles from "./table.module.css";
@@ -93,6 +93,7 @@ export default function ScreenPage({ loaderData }: Route.ComponentProps) {
                   <th className={styles.num}>Sharpe Return 1y</th>
                   <th className={styles.num}>Beta</th>
                   <th className={styles.num}>Volatility 1y</th>
+                  <th className={styles.num}>Positive Days 1y</th>
                   <th className={styles.num}>MA 200</th>
                   <th className={styles.num}>Close</th>
                   {showsAveragedColumns && <th className={styles.num}>Circuit Hits 1y</th>}
@@ -115,6 +116,7 @@ export default function ScreenPage({ loaderData }: Route.ComponentProps) {
                     <td className={styles.num}>{formatRatio(s.sharpeReturn)}</td>
                     <td className={styles.num}>{formatRatio(s.beta)}</td>
                     <td className={styles.num}>{formatPercent(s.volatility)}</td>
+                    <td className={styles.num}>{formatPositiveDays(s.positiveDays)}</td>
                     <td className={styles.num}>{s.ma200 === null ? "–" : formatPrice(s.ma200)}</td>
                     <td className={styles.num}>{formatPrice(s.close)}</td>
                     {showsAveragedColumns && <td className={styles.num}>{s.circuitHits ?? "–"}</td>}

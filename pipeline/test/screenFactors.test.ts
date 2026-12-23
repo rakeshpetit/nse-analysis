@@ -59,7 +59,22 @@ const SECURITIES: Record<string, (day: string, i: number) => Bar | undefined> = 
   TWOSIDES: (day) => TWO_SIDES_BARS[day] ?? { close: 100 },
   BEBAND: (day) => ({ ...(UNLISTED_BARS[day] ?? MID_RANGE), series: "BE" }),
   EQBAND: (day) => UNLISTED_BARS[day] ?? MID_RANGE,
+  CLIMB: (day) => (day === CLIMB_MISSED_DAY ? undefined : { close: climbClose(day) }),
 };
+
+const CLIMB_MISSED_DAY = "2026-06-10";
+
+/**
+ * Unchanged except: up on the window's first day, up on 2026-02-10, up across a split (unadjusted it
+ * halves), down on 04-10 and up on the day after the one it did not trade.
+ */
+function climbClose(day: string): number {
+  if (day < WINDOW_START) return 200;
+  if (day < "2026-02-10") return 202;
+  if (day < SPLIT_DAY) return 206;
+  if (day < "2026-04-10") return 104;
+  return day < CLIMB_MISSED_DAY ? 102 : 105;
+}
 
 /** NSE's price-band list: `H` or `L` for a Security on a day, as it lists them. */
 const LISTED: Record<string, { symbol: string; highLow: "H" | "L"; series?: "BE" }[]> = {
@@ -129,6 +144,7 @@ beforeAll(async () => {
   await write("corporate-actions/2026-10-09.json", JSON.stringify([
     { symbol: "SPLIT", subject: "Split", exDate: "02-Mar-2026" },
     { symbol: "SPLITHIT", subject: "Split", exDate: "02-Mar-2026" },
+    { symbol: "CLIMB", subject: "Split", exDate: "02-Mar-2026" },
   ]));
   await write("action-interpretations.csv", "description,type,ratio,old_face_value,new_face_value,issue_price\nSplit,split,,10,5,\n");
 
@@ -182,6 +198,7 @@ interface Factors {
   in_universe: boolean;
   absolute_return_1y: number | null;
   volatility_1y: number | null;
+  positive_days_1y: number | null;
   sharpe_return_1y: number | null;
   sharpe_return_9m: number | null;
   sharpe_return_6m: number | null;
@@ -260,10 +277,16 @@ describe("build: Factors", () => {
     expect(f.averaged_sharpe_return).toBeNull();
   });
 
+  it("computes Positive Days over the window's returns on the days it traded", async () => {
+    const f = await factors("CLIMB");
+
+    expect(f.positive_days_1y).toBeCloseTo((3 / (RETURNS - 1)) * 100, 8);
+  });
+
   it("shows no jump in the Factors for a split inside the window", async () => {
     const [split, unsplit] = [await factors("SPLIT"), await factors("TWICE")];
 
-    for (const key of ["absolute_return_1y", "volatility_1y", "beta_1y", "ma_200", "high_52w"] as const) {
+    for (const key of ["absolute_return_1y", "volatility_1y", "positive_days_1y", "beta_1y", "ma_200", "high_52w"] as const) {
       expect(split[key], key).toBeCloseTo(unsplit[key]!, 8);
     }
   });
@@ -324,6 +347,7 @@ describe("build: Factors", () => {
     expect(await factors("RECENT")).toMatchObject({
       absolute_return_1y: null,
       volatility_1y: null,
+      positive_days_1y: null,
       sharpe_return_1y: null,
       beta_1y: null,
       ma_200: null,

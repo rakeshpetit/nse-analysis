@@ -155,6 +155,7 @@ export interface ScreenedSecurity {
   sharpeReturn: number | null;
   beta: number | null;
   volatility: number;
+  positiveDays: number | null;
   ma200: number | null;
   /** Adjusted close. */
   close: number;
@@ -204,6 +205,7 @@ export async function screenResult(db: Db, screen: Screen, date?: string): Promi
             f.sharpe_return_1y AS "sharpeReturn",
             f.beta_1y AS beta,
             f.volatility_1y AS volatility,
+            f.positive_days_1y AS "positiveDays",
             f.ma_200 AS ma200,
             f.close::float8 AS close,
             f.averaged_sharpe_return AS "averagedSharpeReturn",

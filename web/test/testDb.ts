@@ -128,6 +128,7 @@ export interface SeedFactor {
   inUniverse?: boolean;
   absoluteReturn?: number | null;
   volatility?: number | null;
+  positiveDays?: number | null;
   sharpeReturn?: number | null;
   beta?: number | null;
   ma20?: number | null;
@@ -148,6 +149,7 @@ export async function seedFactor(db: pg.Pool, factor: SeedFactor): Promise<void>
     inUniverse: true,
     absoluteReturn: 20,
     volatility: 10,
+    positiveDays: 55,
     sharpeReturn: 2,
     beta: 1,
     ma20: 90,
@@ -163,10 +165,10 @@ export async function seedFactor(db: pg.Pool, factor: SeedFactor): Promise<void>
   await db.query(
     `INSERT INTO adjusted.screen_factor (security_id, symbol, trade_date, series, close, in_universe,
        absolute_return_1y, volatility_1y, sharpe_return_1y, beta_1y, ma_200, high_52w, median_turnover_1y,
-       averaged_sharpe_return, circuit_hits_1y, ma_20, ma_50, ma_100)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+       averaged_sharpe_return, circuit_hits_1y, ma_20, ma_50, ma_100, positive_days_1y)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
     [f.id, f.symbol, f.date, f.series, f.close, f.inUniverse, f.absoluteReturn, f.volatility,
      f.sharpeReturn, f.beta, f.ma200, f.high52w, f.medianTurnover,
-     f.averagedSharpeReturn, f.circuitHits, f.ma20, f.ma50, f.ma100],
+     f.averagedSharpeReturn, f.circuitHits, f.ma20, f.ma50, f.ma100, f.positiveDays],
   );
 }

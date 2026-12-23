@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: AFK
 blocked_by: ["0029"]
 ---
@@ -17,11 +17,15 @@ On 22 Dec 2026, a one-off query over Averaged Sharpe Momentum gave a median of 5
 
 ## Acceptance criteria
 
-- [ ] Hand-computed fixtures check the Factor, including an unchanged close, a day not traded, and a split that doesn't count as a negative day
-- [ ] A Security without enough history has a null Positive Days
-- [ ] Every Screen shows the column, and their filters, ranking and passing counts are unchanged
-- [ ] The other Factors are unchanged
-- [ ] `pipeline/README.md` documents the Factor
+- [x] Hand-computed fixtures check the Factor, including an unchanged close, a day not traded, and a split that doesn't count as a negative day
+- [x] A Security without enough history has a null Positive Days
+- [x] Every Screen shows the column, and their filters, ranking and passing counts are unchanged
+- [x] The other Factors are unchanged
+- [x] `pipeline/README.md` documents the Factor
+
+## Result
+
+On the real database, the Averaged Sharpe Momentum median on 22 Dec 2026 is 54.1% in the top 30 and 49.2% for the other passing Securities. The other Factors and every Screen Result are identical to a build without this change.
 
 ## Out of scope
 

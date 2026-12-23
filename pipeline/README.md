@@ -313,6 +313,7 @@ returns are those dated after its first day.
 | --- | --- |
 | `absolute_return_1y` | % change from the close on the window's first day (or the last one before it) to the day's close |
 | `volatility_1y` | Sample standard deviation of the window's daily returns × √252, as a % |
+| `positive_days_1y` | % of the window's daily returns that are above zero (**Positive Days**). An unchanged close is not positive, and a day the Security did not trade has no return. Nothing ranks or filters by it |
 | `sharpe_return_1y` | `absolute_return_1y` ÷ `volatility_1y`, no risk-free rate |
 | `beta_1y` | Covariance of the Security's and Benchmark's returns ÷ the Benchmark's variance. Both returns run between consecutive days on which both have a close |
 | `sharpe_return_9m`, `_6m`, `_3m` | As `sharpe_return_1y`, over a 9, 6 or 3 month Lookback Window |

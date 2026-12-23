@@ -48,3 +48,7 @@ export function formatPercent(value: number): string {
 export function formatRatio(value: number | null): string {
   return value === null ? "–" : value.toFixed(2);
 }
+
+export function formatPositiveDays(value: number | null): string {
+  return value === null ? "–" : `${value.toFixed(1)}%`;
+}

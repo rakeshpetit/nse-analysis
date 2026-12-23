@@ -64,6 +64,7 @@ describe("screenResult", () => {
       sharpeReturn: 3,
       beta: 1,
       volatility: 10,
+      positiveDays: 55,
       ma200: 90,
       close: 100,
       averagedSharpeReturn: 2,
@@ -127,6 +128,16 @@ describe("screenResult", () => {
     await seed({ id: "A", date: DAY });
 
     expect(await screenResult(db, SHARPE_MOMENTUM, date)).toBeNull();
+  });
+
+  it("neither filters nor ranks by Positive Days, on any Screen", async () => {
+    await seed({ id: "A", positiveDays: null });
+    await seed({ id: "B", positiveDays: 1 });
+    await seed({ id: "C", positiveDays: 99 });
+
+    for (const screen of [SHARPE_MOMENTUM, AVERAGED_SHARPE_MOMENTUM, LOW_VOLATILITY, LOW_BETA]) {
+      expect(await passing(screen), screen.slug).toEqual(["A", "B", "C"]);
+    }
   });
 
   it("has no Trading Days before any Factors are built", async () => {
