@@ -37,6 +37,7 @@ interface Bar {
   high?: number;
   low?: number;
   turnoverLacs?: number;
+  series?: "EQ" | "BE";
 }
 
 /** A Security's bar for each day, or undefined on days it did not trade. */
@@ -55,10 +56,13 @@ const SECURITIES: Record<string, (day: string, i: number) => Bar | undefined> = 
   FUNDETF: () => ({ close: 50 }),
   HITTER: (day) => HITTER_BARS[day] ?? { close: 100 },
   SPLITHIT: (day) => (day < SPLIT_DAY ? { close: 200 } : day === SPLIT_DAY ? { close: 105 } : { close: 100 }),
+  TWOSIDES: (day) => TWO_SIDES_BARS[day] ?? { close: 100 },
+  BEBAND: (day) => ({ ...(UNLISTED_BARS[day] ?? MID_RANGE), series: "BE" }),
+  EQBAND: (day) => UNLISTED_BARS[day] ?? MID_RANGE,
 };
 
 /** NSE's price-band list: `H` or `L` for a Security on a day, as it lists them. */
-const LISTED: Record<string, { symbol: string; highLow: "H" | "L" }[]> = {
+const LISTED: Record<string, { symbol: string; highLow: "H" | "L"; series?: "BE" }[]> = {
   "2025-09-15": [{ symbol: "HITTER", highLow: "H" }],
   "2026-02-10": [{ symbol: "HITTER", highLow: "H" }],
   "2026-03-10": [{ symbol: "HITTER", highLow: "L" }],
@@ -66,6 +70,34 @@ const LISTED: Record<string, { symbol: string; highLow: "H" | "L" }[]> = {
   "2026-05-11": [{ symbol: "HITTER", highLow: "L" }],
   "2026-06-10": [{ symbol: "HITTER", highLow: "H" }],
   [SPLIT_DAY]: [{ symbol: "SPLITHIT", highLow: "H" }],
+  "2026-07-14": [{ symbol: "TWOSIDES", highLow: "H" }, { symbol: "TWOSIDES", highLow: "L" }],
+  "2026-07-21": [{ symbol: "TWOSIDES", highLow: "L" }, { symbol: "TWOSIDES", highLow: "H" }],
+  "2026-07-28": [{ symbol: "TWOSIDES", highLow: "H" }, { symbol: "TWOSIDES", highLow: "L" }],
+};
+
+/** Closed at its low, then at its high, then locked at one price: one Circuit Hit each. */
+const TWO_SIDES_BARS: Record<string, Bar> = {
+  "2026-07-14": { close: 95, high: 101 },
+  "2026-07-21": { close: 105, low: 99 },
+  "2026-07-28": { close: 105 },
+};
+
+/** At neither extreme, so the return to 100 after each move below is no Circuit Hit. */
+const MID_RANGE: Bar = { close: 100, high: 101, low: 99 };
+
+/**
+ * Days NSE lists nothing. Only the first two count, and only in BE: up 2% at the high and down 2% at
+ * the low. Then a rise closing at the low, a fall closing at the high, a close short of the high, a
+ * 2.2% move and a 5% one.
+ */
+const UNLISTED_BARS: Record<string, Bar> = {
+  "2026-02-11": { close: 102, low: 100 },
+  "2026-03-11": { close: 98, high: 100 },
+  "2026-04-13": { close: 102, high: 104 },
+  "2026-05-12": { close: 98, low: 96 },
+  "2026-06-11": { close: 102, high: 103, low: 100 },
+  "2026-07-13": { close: 102.2, low: 100 },
+  "2026-08-11": { close: 105, low: 100 },
 };
 
 /**
@@ -110,10 +142,10 @@ beforeAll(async () => {
     `INSERT INTO staged.bhavcopy_row
        (source_file, line_number, symbol, series, date1, prev_close, open_price, high_price, low_price,
         last_price, close_price, avg_price, ttl_trd_qnty, turnover_lacs, no_of_trades)
-     SELECT 'bars.csv', n, symbol, 'EQ', to_char(day, 'DD-Mon-YYYY'), close, close, high, low,
+     SELECT 'bars.csv', n, symbol, series, to_char(day, 'DD-Mon-YYYY'), close, close, high, low,
             close, close, close, 1000, turnover, 10
-     FROM unnest($1::text[], $2::date[], $3::text[], $4::text[], $5::text[], $6::text[])
-       WITH ORDINALITY AS r(symbol, day, close, high, turnover, low, n)`,
+     FROM unnest($1::text[], $2::date[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[])
+       WITH ORDINALITY AS r(symbol, day, close, high, turnover, low, series, n)`,
     [
       bars.map((b) => b.symbol),
       bars.map((b) => b.day),
@@ -121,14 +153,15 @@ beforeAll(async () => {
       bars.map((b) => String(b.high ?? b.close)),
       bars.map((b) => String(b.turnoverLacs ?? 200)),
       bars.map((b) => String(b.low ?? b.close)),
+      bars.map((b) => b.series ?? "EQ"),
     ],
   );
   const listings = Object.entries(LISTED).flatMap(([day, rows]) => rows.map((r) => ({ day, ...r })));
   await t.db.query(
     `INSERT INTO staged.price_band_row (source_file, line_number, trade_date, symbol, series, high_low)
-     SELECT 'bands.csv', n, day, symbol, 'EQ', high_low
-     FROM unnest($1::date[], $2::text[], $3::text[]) WITH ORDINALITY AS r(day, symbol, high_low, n)`,
-    [listings.map((l) => l.day), listings.map((l) => l.symbol), listings.map((l) => l.highLow)],
+     SELECT 'bands.csv', n, day, symbol, series, high_low
+     FROM unnest($1::date[], $2::text[], $3::text[], $4::text[]) WITH ORDINALITY AS r(day, symbol, high_low, series, n)`,
+    [listings.map((l) => l.day), listings.map((l) => l.symbol), listings.map((l) => l.highLow), listings.map((l) => l.series ?? "EQ")],
   );
   await t.db.query(
     `INSERT INTO staged.index_row (source_file, line_number, trade_date, security, close_price)
@@ -269,6 +302,18 @@ describe("build: Factors", () => {
   it("measures a Circuit Hit's move on one share basis across an ex-date", async () => {
     expect((await factors("SPLITHIT")).circuit_hits_1y).toBe(1); // +5% adjusted, -47.5% unadjusted
     expect((await factors("TWICE")).circuit_hits_1y).toBe(0);
+  });
+
+  it("counts one Circuit Hit for a day listed both H and L that closed at either extreme", async () => {
+    expect((await factors("TWOSIDES")).circuit_hits_1y).toBe(3);
+  });
+
+  it("counts an unlisted 2% close at the day's extreme in BE, with the move's direction, and no other band", async () => {
+    expect((await factors("BEBAND")).circuit_hits_1y).toBe(2);
+  });
+
+  it("counts no unlisted close in EQ", async () => {
+    expect((await factors("EQBAND")).circuit_hits_1y).toBe(0);
   });
 
   it("has no Circuit Hits count without enough history", async () => {

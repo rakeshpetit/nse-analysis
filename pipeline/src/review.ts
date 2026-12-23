@@ -288,7 +288,7 @@ export async function tradingDaysWithoutPriceBands(db: Db): Promise<string[]> {
 export function formatDaysWithoutPriceBands(days: string[]): string[] {
   if (days.length === 0) return [];
   return [
-    `\nNo price bands, so no Circuit Hits (informational, no decision needed): ${days.length} Trading Day(s)`,
+    `\nNo price bands, so only unlisted BE Circuit Hits (informational, no decision needed): ${days.length} Trading Day(s)`,
     ...days.map((d) => `  ${d}`),
   ];
 }

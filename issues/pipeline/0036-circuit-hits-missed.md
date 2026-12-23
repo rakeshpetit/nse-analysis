@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: AFK
 blocked_by: ["0028"]
 ---
@@ -19,10 +19,23 @@ Update the Circuit Hit rule in `pipeline/README.md`.
 
 ## Acceptance criteria
 
-- [ ] A Security listed both `H` and `L` that closed at either extreme has one Circuit Hit for that day
-- [ ] An unlisted 2% close at the extreme counts in BE and doesn't in EQ
-- [ ] An unlisted 5% close at the extreme still doesn't count
-- [ ] Report how the Averaged Sharpe Momentum passing count changes on the real database
+- [x] A Security listed both `H` and `L` that closed at either extreme has one Circuit Hit for that day
+- [x] An unlisted 2% close at the extreme counts in BE and doesn't in EQ
+- [x] An unlisted 5% close at the extreme still doesn't count
+- [x] Report how the Averaged Sharpe Momentum passing count changes on the real database
+
+## Result
+
+On the real database, latest Trading Day 23 Dec 2026:
+
+- **Averaged Sharpe Momentum passing count: 347 before, 344 after.** AAREYDRUGS, AMANTA and TIRUPATIFL drop out.
+- 151 of the 2,457 Securities with a count changed, all upwards, adding 2,119 hits (7,145 → 9,264; max 89 → 176). 36 of them went from 20 or fewer to more than 20.
+- Using both rows accounts for 99 hits on 64 Securities, matching the figure above. The BE rule adds 2,020 hits on 112 Securities.
+
+Judgement calls:
+
+- "Unlisted" means no row at all for that symbol and Series that day. A BE close at 2% on the side opposite to the one NSE lists is not counted (5 such days in the window).
+- The BE rule also applies on a day whose member is missing or empty (2026-01-12: 3 hits). The `review` message for those days now says so.
 
 ## Blocked by
 

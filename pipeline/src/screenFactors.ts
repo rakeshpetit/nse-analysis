@@ -6,19 +6,23 @@ const TRADING_DAYS_PER_YEAR = 252;
 const MIN_TRADED_PERCENT = 90;
 /** The daily price bands, in percent, that NSE sets. */
 const PRICE_BANDS = [2, 5, 10, 20];
+/** NSE leaves most closes at this band in Series BE out of its price-band list. */
+const OFTEN_UNLISTED_BE_BAND = 2;
 /** How far a move may be from a band and still be that band's limit, in percentage points. */
 const BAND_TOLERANCE = 0.12;
 
-/**
- * NSE lists the Security at a price limit, it closed at that extreme, and the move from the previous
- * close is a price band. Adjusted prices keep the move on one share basis across an ex-date.
- */
-const CIRCUIT_HIT = `(
-      CASE high_low WHEN 'H' THEN close = high WHEN 'L' THEN close = low ELSE false END
-      AND EXISTS (
-        SELECT 1 FROM unnest(ARRAY[${PRICE_BANDS.join(", ")}]) band
+const movedByOneOf = (bands: number[]) => `EXISTS (
+        SELECT 1 FROM unnest(ARRAY[${bands.join(", ")}]) band
         WHERE abs(abs(close / nullif(prev_close, 0) - 1) * 100 - band) <= ${BAND_TOLERANCE}
-      ))`;
+      )`;
+
+/** Adjusted prices keep the move on one share basis across an ex-date. */
+const CIRCUIT_HIT = `(
+      (listed_high AND close = high OR listed_low AND close = low)
+        AND ${movedByOneOf(PRICE_BANDS)}
+      OR series = 'BE' AND listed_high IS NULL
+        AND (close = high AND close > prev_close OR close = low AND close < prev_close)
+        AND ${movedByOneOf([OFTEN_UNLISTED_BE_BAND])})`;
 
 /**
  * Each Adjusted bar with what the windows aggregate. The Beta returns run between consecutive bars
@@ -41,15 +45,15 @@ const SERIES = `
     SELECT a.security_id, a.symbol, a.trade_date, a.series, a.close AS adjusted_close,
            a.close::float8 AS close, a.high::float8 AS high,
            (a.turnover_lacs * 100000)::float8 AS turnover, bm.close::float8 AS bench_close,
-           a.low::float8 AS low, listed.high_low,
+           a.low::float8 AS low, listed.listed_high, listed.listed_low,
            lag(a.close::float8) OVER (PARTITION BY a.security_id ORDER BY a.trade_date) AS prev_close
     FROM adjusted.daily_bar a
     LEFT JOIN core.benchmark_close bm USING (trade_date)
     LEFT JOIN (
-      SELECT DISTINCT ON (trade_date, btrim(symbol), btrim(series))
-             trade_date, btrim(symbol) AS symbol, btrim(series) AS series, btrim(high_low) AS high_low
+      SELECT trade_date, btrim(symbol) AS symbol, btrim(series) AS series,
+             bool_or(btrim(high_low) = 'H') AS listed_high, bool_or(btrim(high_low) = 'L') AS listed_low
       FROM staged.price_band_row
-      ORDER BY trade_date, btrim(symbol), btrim(series), source_file, line_number
+      GROUP BY 1, 2, 3
     ) listed USING (trade_date, symbol, series)
   ) bars
   WINDOW by_security AS (PARTITION BY security_id ORDER BY trade_date),

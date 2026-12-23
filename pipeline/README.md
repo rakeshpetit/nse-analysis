@@ -328,11 +328,18 @@ is NULL with fewer than N bars.
 
 **Circuit Hits.** `load` stages the price-band member of each PR Archive (`bh<date>.csv`, dated ddmmyy
 or ddmmyyyy; some have an `INDEX FLAG` column, some don't) in `staged.price_band_row`. A Security has a
-Circuit Hit on a Trading Day when NSE lists it there as `H` or `L` in the same Series, it closed at that
-extreme (close = high for `H`, close = low for `L`), and its move from the previous close is within 0.12
-percentage points of 2, 5, 10 or 20%. The move uses Adjusted closes, so an ex-date doesn't distort it.
-NSE's list alone isn't used because it counts touches and sometimes contradicts the prices. A day whose
-member is missing or empty adds no hits, and `yarn review` lists it as information.
+Circuit Hit on a Trading Day, at most one, in either of these cases:
+
+- NSE lists it there as `H` or `L` in the same Series, it closed at that extreme (close = high for `H`,
+  close = low for `L`), and its move from the previous close is within 0.12 percentage points of 2, 5, 10
+  or 20%. The member can list it twice on a day, once each way, and either extreme then counts.
+- It is in Series BE, NSE doesn't list it in that Series that day, it closed at the high after a rise or at
+  the low after a fall, and the move is within 0.12 percentage points of 2%. NSE leaves most of these out
+  of the member.
+
+The move uses Adjusted closes, so an ex-date doesn't distort it. NSE's list alone isn't used because it
+counts touches and sometimes contradicts the prices. A day whose member is missing or empty adds only the
+BE 2% hits, and `yarn review` lists it as information.
 
 Each row also carries that day's Adjusted `close` and `series`, and `in_universe`: whether the Security
 is in NSE's equity list (it has a `core.security_name`), which keeps ETFs and other funds out. The
@@ -355,7 +362,7 @@ Measured on 23 Dec 2026 (#0027). These are deliberate or theirs, so don't "fix" 
 | Demergers | Adjusted | Not adjusted |
 | History | EQ and BE Daily Bars; no 1y Factor under a year of history | Also uses SME and BZ days, and gives 1y values on less than a year |
 | Universe of Sharpe Based Momentum | Every EQ or BE Security in NSE's equity list | Nifty Total Market only |
-| Circuit Hit | Listed by NSE, closed at that extreme, move near a price band (see "Factors") | Appears to be any close that moved almost exactly 5, 10 or 20% |
+| Circuit Hit | Listed by NSE (not needed for 2% in BE), closed at that extreme, move near a price band (see "Factors") | Appears to be any close that moved almost exactly 5, 10 or 20% |
 
 ## Review queue
 
