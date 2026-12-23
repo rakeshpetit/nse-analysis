@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: HITL
 blocked_by: ["0026", "0029"]
 ---
@@ -32,10 +32,71 @@ Seen while building #0024: for that day ours is 588.54 / 58.54 = 10.05. Our wind
 
 ## Acceptance criteria
 
-- [ ] The three Screens from #0025 and #0026 compared on one shared Trading Day
-- [ ] Sharpe Returns and Circuit Hits compared for the sample
-- [ ] The findings summary is written up in this issue: counts, overlap and per-Factor gaps
-- [ ] Every systematic gap either has a follow-up issue or a documented known difference
+- [x] The three Screens from #0025 and #0026 compared on one shared Trading Day
+- [x] Sharpe Returns and Circuit Hits compared for the sample
+- [x] The findings summary is written up in this issue: counts, overlap and per-Factor gaps
+- [x] Every systematic gap either has a follow-up issue or a documented known difference
+
+## Findings
+
+Compared on Trading Day 23 Dec 2026. Our definitions match closely enough to trust the Screens. Closes are identical for all 1,383 Securities on their three pages.
+
+### Screens
+
+| Screen | momo passing | ours | in both | top 30 overlap |
+| --- | --- | --- | --- | --- |
+| Sharpe Based Momentum | 213 | 353 | 205 | 22 |
+| Sharpe Based Momentum, ours limited to Nifty Total Market | 213 | 207 | 205 | 30 |
+| Low Volatility | 1,383 | 1,374 | 1,374 | 28 |
+| Low Beta | 546 | 526 | 524 | 28 |
+
+- **Sharpe Based Momentum.** 146 of our 148 extra passers aren't in Nifty Total Market. The other two are WESTLIFE (their 1y return is under 6.5%) and HEGAM (demerger). The 8 they pass and we don't all miss our 6.5% return filter.
+- **Low Volatility.** The 9 they pass and we don't have no 1y Factors for us.
+- **Low Beta.** Of the 22 they pass and we don't, 17 fail our MA 200 filter and 5 have no 1y Factors for us. Our 2 extras are TRIVENI and HEGAM, both demerged.
+
+### Per Factor
+
+Ours as built, against theirs, for every Security on their three pages:
+
+| Factor | typical gap (median) | 90th percentile |
+| --- | --- | --- |
+| Absolute Return 1y (% of theirs) | 5.5% | 36% |
+| Sharpe Return 1y | 0.035 | 0.10 |
+| Volatility 1y | 0.18 points | 0.38 points |
+| Beta | 0.017 | 0.048 |
+| MA 200 | 0.13% | 0.94% |
+
+The return and MA 200 gaps are systematic:
+
+- **Dividends.** They adjust past prices for dividends. Recomputing ours that way, with their 1y start, matches 949 of 972 dividend payers on return (none before) and 956 of 974 on MA 200 (28 before).
+- **1y start.** They start at the close of 24 Dec 2025, we at 23 Dec 2025.
+- **Volatility.** √250 against our √252 (inferred). With their method 1,300 of 1,374 are within 0.5 points. The other 74 are unexplained.
+- **52-week high.** Both use intraday highs: exact for all 22 sampled.
+- **Median Turnover.** Same meaning: exact for 17 of 22 sampled, worst 2.5% apart.
+- **Demergers.** We adjust, they don't (VEDL, VERANDA, BHAGYANGR, INDIAGLYCO and others).
+- **History.** They use SME and BZ days and give 1y values on less than a year.
+- **Their error.** ZFCVINDIA's 5:1 bonus on 24 Jun 2026 is divided by 5, not 6.
+
+Beta is within the tolerance above, so its cause wasn't pursued.
+
+### Sample from Averaged Sharpe Momentum
+
+22 Securities. With their dividend adjustment, start dates and √250:
+
+| Factor | exact (within 0.01) | largest gap |
+| --- | --- | --- |
+| Sharpe Return 1y | 17 | 0.11 |
+| Sharpe Return 9m | 22 | 0.01 |
+| Sharpe Return 6m | 22 | 0.005 |
+| Sharpe Return 3m | 21 | 0.012 |
+
+Circuit Hits 1y matched exactly for 16 of 22. Across 163 stock pages and five windows, their counts fit "any close that moved within 0.01 points of 5, 10 or 20%" in 782 of 815 cases, and our rule in 684. Their rule counts closes that weren't at the day's extreme and misses real limit closes rounded to the tick, so ours stays. Two faults on our side turned up: #0032.
+
+### Decisions
+
+- Keep price-only returns, our 1y start, √252 and demerger adjustment. Recorded in `pipeline/README.md`.
+- Fix the missed Circuit Hits: #0032.
+- `fetch` can't download corporate actions any more: #0033.
 
 ## Blocked by
 

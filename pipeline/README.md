@@ -339,6 +339,20 @@ SELECT symbol, sharpe_return_1y, beta_1y FROM adjusted.screen_factor
 WHERE trade_date = '2026-11-12' AND in_universe ORDER BY sharpe_return_1y DESC NULLS LAST LIMIT 30;
 ```
 
+## Differences from momoindiascreener
+
+Measured on 23 Dec 2026 (#0027). These are deliberate or theirs, so don't "fix" them to match.
+
+| Area | Ours | momoindiascreener |
+| --- | --- | --- |
+| Dividends | Price only | Past prices adjusted down for each dividend, so returns, Sharpe Returns and MA 200 differ for payers |
+| 1y start for 23 Dec 2026 | Close of 23 Dec 2025 | Close of 24 Dec 2025 |
+| Volatility | Annualised with √252 | √250 (inferred from their numbers) |
+| Demergers | Adjusted | Not adjusted |
+| History | EQ and BE Daily Bars; no 1y Factor under a year of history | Also uses SME and BZ days, and gives 1y values on less than a year |
+| Universe of Sharpe Based Momentum | Every EQ or BE Security in NSE's equity list | Nifty Total Market only |
+| Circuit Hit | Listed by NSE, closed at that extreme, move near a price band (see "Factors") | Appears to be any close that moved almost exactly 5, 10 or 20% |
+
 ## Review queue
 
 `build` also looks for leads to review, in `adjusted.suspected_break` and
