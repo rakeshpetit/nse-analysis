@@ -161,3 +161,25 @@ _Avoid_: volume (that means shares), liquidity (alone)
 **Market Health**:
 How broadly the liquid part of the Universe is rising or falling on a Trading Day, such as the share of Securities above their 200-day average. It is information only and never changes a Screen Result.
 _Avoid_: breadth (alone), market sentiment, regime
+
+## Backtests
+
+**Backtest**:
+A simulation of trading one Screen between any two past dates with a starting sum of money, showing what would have been held, bought and sold. It buys its first Holdings on the start date and changes them through Rebalances. It leaves out trading costs and taxes.
+_Avoid_: strategy, simulation (alone), paper trading
+
+**Holding**:
+A Security a Backtest owns on a given day, with its quantity and buy price.
+_Avoid_: position, pick, constituent
+
+**Rebalance**:
+A Backtest's monthly round of trades, on the first Trading Day of the month, using the Screen Result of the Trading Day before. It sells the Holdings that no longer qualify and buys the best ranked Securities not already held. It never trims or tops up a Holding that stays. A sale that can't be made that day is made, and its replacement bought, on the first later Trading Day it can be.
+_Avoid_: reset to equal weights, reshuffle
+
+**Exit Rank**:
+The lowest rank in the Screen Result a Holding may have and still be kept at a Rebalance. A Holding ranked below it, or not in the Screen Result at all, is sold. It is always a larger number than the number of Holdings the Backtest aims for.
+_Avoid_: rank threshold, cutoff, stop loss
+
+**Locked Day**:
+A Trading Day on which a Security traded at one price all day, above or below its previous close. A Backtest can't buy a Security locked above it or sell one locked below it.
+_Avoid_: Circuit Hit (which only needs the close to be at the limit), frozen, halted

@@ -19,3 +19,4 @@ Issues for the front-end in `web/`. Conventions are in [../README.md](../README.
 | 0035 | [Fine-tune a Screen's filters from its page](0035-custom-filters.md) | AFK  | 0033       |
 | 0038 | [Show 30, 50 or 100 Securities of a Screen Result](0038-show-more-of-a-screen-result.md) | AFK  | –          |
 | 0039 | [Filter a Screen Result by every number it shows](0039-filter-by-every-column.md) | AFK  | –          |
+| 0040 | [Backtest a Screen between two dates](0040-backtest-a-screen.md) | AFK  | –          |
