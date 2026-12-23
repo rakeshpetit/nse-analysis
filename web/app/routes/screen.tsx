@@ -1,7 +1,7 @@
 import { data, Form, Link, useSubmit } from "react-router";
 import { getDb, screenResult } from "../data.server";
 import { formatCrore, formatDay, formatPercent, formatPrice, formatRatio } from "../format";
-import { SCREEN_SHOWN_COUNT, SCREENS } from "../screens";
+import { parseShownCount, SCREEN_SHOWN_COUNTS, SCREENS } from "../screens";
 import type { Route } from "./+types/screen";
 import styles from "./table.module.css";
 
@@ -9,7 +9,11 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   const screen = SCREENS.find((s) => s.slug === params.slug);
   if (!screen) throw data(null, { status: 404, statusText: "Not Found" });
 
-  const date = new URL(request.url).searchParams.get("date") ?? undefined;
+  const { searchParams } = new URL(request.url);
+  const shownCount = parseShownCount(searchParams.get("show"));
+  if (shownCount === undefined) throw data(null, { status: 404, statusText: "Not Found" });
+
+  const date = searchParams.get("date") ?? undefined;
   const result = await screenResult(getDb(), screen, date);
   if (!result) throw data(null, { status: 404, statusText: "Not Found" });
 
@@ -18,8 +22,9 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     showsAveragedColumns: screen.rankBy === "averagedSharpeReturn",
     tradingDays: result.tradingDays,
     tradeDate: result.tradeDate,
+    shownCount,
     passingCount: result.securities.length,
-    securities: result.securities.slice(0, SCREEN_SHOWN_COUNT),
+    securities: result.securities.slice(0, shownCount),
   };
 }
 
@@ -28,7 +33,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export default function ScreenPage({ loaderData }: Route.ComponentProps) {
-  const { name, showsAveragedColumns, tradingDays, tradeDate, passingCount, securities } = loaderData;
+  const { name, showsAveragedColumns, tradingDays, tradeDate, shownCount, passingCount, securities } = loaderData;
   const submit = useSubmit();
 
   return (
@@ -59,9 +64,19 @@ export default function ScreenPage({ loaderData }: Route.ComponentProps) {
                   </option>
                 ))}
               </select>
+            </label>{" "}
+            <label>
+              Show{" "}
+              <select key={shownCount} name="show" defaultValue={shownCount}>
+                {SCREEN_SHOWN_COUNTS.map((count) => (
+                  <option key={count} value={count}>
+                    {count}
+                  </option>
+                ))}
+              </select>
             </label>
             <noscript>
-              <button type="submit">Show</button>
+              <button type="submit">Apply</button>
             </noscript>
           </Form>
           <div className={styles.scroll}>

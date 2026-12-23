@@ -57,5 +57,10 @@ export const LOW_BETA: Screen = {
 
 export const SCREENS: Screen[] = [SHARPE_MOMENTUM, AVERAGED_SHARPE_MOMENTUM, LOW_VOLATILITY, LOW_BETA];
 
-/** How many Securities of a Screen Result a page shows. */
-export const SCREEN_SHOWN_COUNT = 30;
+/** How many Securities of a Screen Result a page can show, the default first. */
+export const SCREEN_SHOWN_COUNTS = [30, 50, 100];
+
+export function parseShownCount(show: string | null): number | undefined {
+  if (show === null) return SCREEN_SHOWN_COUNTS[0];
+  return SCREEN_SHOWN_COUNTS.find((count) => String(count) === show);
+}

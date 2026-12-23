@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: AFK
 blocked_by: []
 ---
@@ -18,7 +18,7 @@ The home page's Top 30 Securities by Market Cap is not a Screen and doesn't chan
 
 ## Acceptance criteria
 
-- [ ] Every Screen offers 30, 50 and 100, and shows 30 by default
-- [ ] The ranks and order of the first 30 are the same whichever is chosen
-- [ ] The choice and the Trading Day are both kept when the other changes, also without JavaScript
-- [ ] An unsupported value gives a 404
+- [x] Every Screen offers 30, 50 and 100, and shows 30 by default
+- [x] The ranks and order of the first 30 are the same whichever is chosen
+- [x] The choice and the Trading Day are both kept when the other changes, also without JavaScript
+- [x] An unsupported value gives a 404
