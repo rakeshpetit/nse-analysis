@@ -341,3 +341,11 @@ it("names no Security as left out on the other Screens", async () => {
     expect(result.symbolsMissingBetaOrMarketCap, screen.slug).toEqual([]);
   }
 });
+
+it("applies changed thresholds, including a fraction of a Circuit Hit", async () => {
+  await seed({ id: "A", circuitHits: 2, medianTurnover: 20_000_000 });
+  await seed({ id: "B", circuitHits: 3, medianTurnover: 30_000_000 });
+
+  expect(await passing({ ...AVERAGED_SHARPE_MOMENTUM, maxCircuitHits: 2.5 })).toEqual(["A"]);
+  expect(await passing({ ...AVERAGED_SHARPE_MOMENTUM, minMedianTurnover: 20_000_000.5 })).toEqual(["B"]);
+});

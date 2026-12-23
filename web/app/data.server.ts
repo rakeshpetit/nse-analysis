@@ -233,7 +233,7 @@ export async function screenResult(db: Db, screen: Screen, date?: string): Promi
        AND ($4::float8 IS NULL OR f.absolute_return_1y >= $4)
        AND (NOT $5 OR f.close > f.ma_200)
        AND ($6::float8 IS NULL OR f.close >= $6 * f.high_52w)
-       AND ($7::int IS NULL OR f.circuit_hits_1y <= $7)
+       AND ($7::float8 IS NULL OR f.circuit_hits_1y <= $7)
        AND ($8::float8 IS NULL OR f.beta_1y IS NULL OR f.beta_1y <= $8)
        AND ($9::numeric IS NULL OR i.issue_size IS NULL OR i.issue_size * b.close >= $9 * 10000000)
      ORDER BY ${rankBy} ${order}, COALESCE(s.symbol, f.symbol)`,

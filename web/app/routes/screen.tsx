@@ -1,7 +1,14 @@
-import { data, Form, Link, useSubmit } from "react-router";
+import { data, Form, Link, redirect } from "react-router";
 import { getDb, screenResult } from "../data.server";
 import { formatCrore, formatDay, formatPercent, formatPositiveDays, formatPrice, formatRatio } from "../format";
-import { parseShownCount, SCREEN_SHOWN_COUNTS, SCREENS } from "../screens";
+import {
+  applyThresholdParams,
+  parseShownCount,
+  SCREEN_SHOWN_COUNTS,
+  SCREENS,
+  THRESHOLD_PARAMS,
+  thresholdsOf,
+} from "../screens";
 import type { Route } from "./+types/screen";
 import styles from "./table.module.css";
 
@@ -13,12 +20,25 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   const shownCount = parseShownCount(searchParams.get("show"));
   if (shownCount === undefined) throw data(null, { status: 404, statusText: "Not Found" });
 
+  const adjusted = applyThresholdParams(screen, searchParams);
+  if (!adjusted) throw data(null, { status: 404, statusText: "Not Found" });
+  const path = `/screens/${screen.slug}`;
+  // The form submits every threshold, changed or not.
+  if (adjusted.ownValueParams.length > 0) {
+    for (const param of adjusted.ownValueParams) searchParams.delete(param);
+    throw redirect(`${path}?${searchParams}`);
+  }
+
   const date = searchParams.get("date") ?? undefined;
-  const result = await screenResult(getDb(), screen, date);
+  const result = await screenResult(getDb(), adjusted.screen, date);
   if (!result) throw data(null, { status: 404, statusText: "Not Found" });
+
+  for (const param of THRESHOLD_PARAMS) searchParams.delete(param);
 
   return {
     name: screen.name,
+    thresholds: thresholdsOf(adjusted.screen),
+    resetTo: adjusted.isChanged ? `${path}?${searchParams}` : null,
     showsAveragedColumns: screen.rankBy === "averagedSharpeReturn",
     tradingDays: result.tradingDays,
     tradeDate: result.tradeDate,
@@ -35,8 +55,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
 
 export default function ScreenPage({ loaderData }: Route.ComponentProps) {
   const { name, showsAveragedColumns, tradingDays, tradeDate, shownCount, passingCount, securities } = loaderData;
-  const { symbolsMissingBetaOrMarketCap } = loaderData;
-  const submit = useSubmit();
+  const { symbolsMissingBetaOrMarketCap, thresholds, resetTo } = loaderData;
 
   return (
     <main className="page wide">
@@ -55,7 +74,13 @@ export default function ScreenPage({ loaderData }: Route.ComponentProps) {
           <h1>
             {name} · {formatDay(tradeDate)} · top {securities.length} of {passingCount} passing
           </h1>
-          <Form method="get" onChange={(e) => submit(e.currentTarget)}>
+          <Form
+            method="get"
+            onChange={(e) => {
+              // requestSubmit, unlike useSubmit, holds back an empty or non-numeric threshold.
+              if (e.target instanceof HTMLSelectElement) e.currentTarget.requestSubmit();
+            }}
+          >
             <label>
               Trading Day{" "}
               {/* Keyed so that back and forward navigation resets the choice shown. */}
@@ -77,10 +102,20 @@ export default function ScreenPage({ loaderData }: Route.ComponentProps) {
                 ))}
               </select>
             </label>
-            <noscript>
+            <div className={styles.thresholds}>
+              {thresholds.map(({ param, label, value }) => (
+                <label key={param}>
+                  {label} <input key={value} type="number" step="any" required name={param} defaultValue={value} />
+                </label>
+              ))}
               <button type="submit">Apply</button>
-            </noscript>
+            </div>
           </Form>
+          {resetTo !== null && (
+            <p>
+              Thresholds differ from {name}’s own. <Link to={resetTo}>Reset to the fixed Screen</Link>
+            </p>
+          )}
           {symbolsMissingBetaOrMarketCap.length > 0 && (
             <p>Left out because Beta or Market Cap is missing: {symbolsMissingBetaOrMarketCap.join(", ")}</p>
           )}

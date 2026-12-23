@@ -1,12 +1,10 @@
 ---
-status: ready
+status: done
 type: AFK
 blocked_by: ["0033"]
 ---
 
 # Fine-tune a Screen's filters from its page
-
-Not prioritised yet: wanted eventually, after the fixed Screens have been used for a while.
 
 ## What to build
 
@@ -18,11 +16,11 @@ The simplest version of custom filters. A Screen's page gets a small form with t
 
 ## Acceptance criteria
 
-- [ ] With no thresholds in the URL, every Screen's result is unchanged
-- [ ] Changing a threshold changes the result, and opening the same URL again gives the same result
-- [ ] The page shows when thresholds differ from the Screen's own, and one link resets them
-- [ ] Changing the Trading Day keeps the thresholds, and the other way round
-- [ ] A malformed value gives a 404 and never reaches the query
+- [x] With no thresholds in the URL, every Screen's result is unchanged
+- [x] Changing a threshold changes the result, and opening the same URL again gives the same result
+- [x] The page shows when thresholds differ from the Screen's own, and one link resets them
+- [x] Changing the Trading Day keeps the thresholds, and the other way round
+- [x] A malformed value gives a 404 and never reaches the query
 
 ## Out of scope
 
