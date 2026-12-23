@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: AFK
 blocked_by: ["0029"]
 ---
@@ -23,12 +23,12 @@ There is no price floor, though momo's screen has one (₹90). A low price alone
 
 ## Acceptance criteria
 
-- [ ] `/screens` lists all five Screens
-- [ ] A Security with a Beta of exactly 1.25, or a Market Cap of exactly ₹900 crore, passes
-- [ ] A BE Security doesn't pass
-- [ ] A Security missing Beta or Market Cap doesn't pass, and is named on the page only if it passes every other filter
-- [ ] Data-access tests cover the above on the latest and a past Trading Day
-- [ ] The other four Screens' filters, ranking and passing counts are unchanged
+- [x] `/screens` lists all five Screens
+- [x] A Security with a Beta of exactly 1.25, or a Market Cap of exactly ₹900 crore, passes
+- [x] A BE Security doesn't pass
+- [x] A Security missing Beta or Market Cap doesn't pass, and is named on the page only if it passes every other filter
+- [x] Data-access tests cover the above on the latest and a past Trading Day
+- [x] The other four Screens' filters, ranking and passing counts are unchanged
 
 ## Blocked by
 

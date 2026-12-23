@@ -1,6 +1,13 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openDb, screenResult } from "../app/data.server";
-import { AVERAGED_SHARPE_MOMENTUM, LOW_BETA, LOW_VOLATILITY, SHARPE_MOMENTUM, type Screen } from "../app/screens";
+import {
+  AVERAGED_SHARPE_MOMENTUM,
+  LOW_BETA,
+  LOW_VOLATILITY,
+  MODERATE_BETA_MOMENTUM,
+  SHARPE_MOMENTUM,
+  type Screen,
+} from "../app/screens";
 import {
   createTestDb,
   seedBar,
@@ -141,7 +148,12 @@ describe("screenResult", () => {
   });
 
   it("has no Trading Days before any Factors are built", async () => {
-    expect(await screenResult(db, SHARPE_MOMENTUM)).toEqual({ tradingDays: [], tradeDate: null, securities: [] });
+    expect(await screenResult(db, SHARPE_MOMENTUM)).toEqual({
+      tradingDays: [],
+      tradeDate: null,
+      securities: [],
+      symbolsMissingBetaOrMarketCap: [],
+    });
   });
 });
 
@@ -247,4 +259,85 @@ describe("Averaged Sharpe Momentum", () => {
 
     expect(await passing(SHARPE_MOMENTUM)).toEqual(["A"]);
   });
+});
+
+describe.each([
+  ["the latest Trading Day", DAY, undefined],
+  ["a past Trading Day", "2026-11-10", "2026-11-10"],
+])("Moderate Beta Momentum on %s", (_, date, asked) => {
+  const SHARES_FOR_900_CR = 90_000_000; // at ₹100
+
+  beforeEach(async () => {
+    if (asked) await seed({ id: "LATEST_ONLY", date: DAY, inUniverse: false });
+  });
+
+  async function seedSized(factor: Partial<SeedFactor> & { id: string }, issueSize: number | null = SHARES_FOR_900_CR) {
+    await seed({ date, ...factor });
+    if (issueSize !== null) await seedIssueSize(t.writer, factor.id, date, issueSize);
+  }
+
+  async function result() {
+    return (await screenResult(db, MODERATE_BETA_MOMENTUM, asked))!;
+  }
+
+  it("ranks by Averaged Sharpe Return, highest first, ties by symbol", async () => {
+    await seedSized({ id: "LOW", averagedSharpeReturn: 1 });
+    await seedSized({ id: "TIE_B", averagedSharpeReturn: 3 });
+    await seedSized({ id: "TIE_A", averagedSharpeReturn: 3 });
+
+    expect((await result()).securities.map((s) => s.symbol)).toEqual(["TIE_A", "TIE_B", "LOW"]);
+  });
+
+  it("passes a Beta of exactly 1.25 and a Market Cap of exactly ₹900 crore, but nothing beyond them", async () => {
+    await seedSized({ id: "EDGE", beta: 1.25 });
+    await seedSized({ id: "HIGH_BETA", beta: 1.2501 });
+    await seedSized({ id: "SMALL" }, SHARES_FOR_900_CR - 1);
+
+    expect(await result()).toMatchObject({ securities: [{ symbol: "EDGE" }], symbolsMissingBetaOrMarketCap: [] });
+  });
+
+  it.each([
+    ["in Series BE", { series: "BE" }],
+    ["with no Averaged Sharpe Return", { averagedSharpeReturn: null }],
+    ["outside the Universe", { inUniverse: false }],
+    ["with a Median Turnover under ₹1 crore", { medianTurnover: 9_999_999 }],
+    ["with an Absolute Return under 6.5%", { absoluteReturn: 6.49 }],
+    ["closing at its MA 200", { ma200: 100 }],
+    ["more than 25% below its 52-week high", { high52w: 134 }],
+    ["with 21 Circuit Hits", { circuitHits: 21 }],
+  ])("neither passes nor names a Security %s, even with no Beta", async (_, failing) => {
+    await seedSized({ id: "PASSES" });
+    await seedSized({ id: "FAILS", ...failing });
+    await seedSized({ id: "FAILS_NO_BETA", ...failing, beta: null });
+
+    expect(await result()).toMatchObject({ securities: [{ symbol: "PASSES" }], symbolsMissingBetaOrMarketCap: [] });
+  });
+
+  it("names, by symbol, the Securities left out only for a missing Beta or Market Cap", async () => {
+    await seedSized({ id: "PASSES" });
+    await seedSized({ id: "NO_CAP" }, null);
+    await seedSized({ id: "NO_BETA", beta: null });
+    await seedSized({ id: "NEITHER", beta: null }, null);
+
+    expect(await result()).toMatchObject({
+      securities: [{ rank: 1, symbol: "PASSES" }],
+      symbolsMissingBetaOrMarketCap: ["NEITHER", "NO_BETA", "NO_CAP"],
+    });
+  });
+
+  it("does not name a Security missing one value and failing the other limit", async () => {
+    await seedSized({ id: "NO_BETA_SMALL", beta: null }, SHARES_FOR_900_CR - 1);
+    await seedSized({ id: "NO_CAP_HIGH_BETA", beta: 2 }, null);
+
+    expect(await result()).toMatchObject({ securities: [], symbolsMissingBetaOrMarketCap: [] });
+  });
+});
+
+it("names no Security as left out on the other Screens", async () => {
+  await seed({ id: "NO_BETA_NO_CAP", beta: null });
+
+  for (const screen of [SHARPE_MOMENTUM, AVERAGED_SHARPE_MOMENTUM, LOW_VOLATILITY, LOW_BETA]) {
+    const result = (await screenResult(db, screen))!;
+    expect(result.symbolsMissingBetaOrMarketCap, screen.slug).toEqual([]);
+  }
 });

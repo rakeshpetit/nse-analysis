@@ -171,6 +171,11 @@ export interface ScreenResult {
   tradeDate: string | null;
   /** Every passing Security, in rank order. */
   securities: ScreenedSecurity[];
+  /**
+   * Symbols, sorted, of Securities that pass every other filter but have no Beta or Market Cap
+   * for a Screen that limits it.
+   */
+  symbolsMissingBetaOrMarketCap: string[];
 }
 
 const RANKING_COLUMNS: Record<RankingFactor, string> = {
@@ -192,7 +197,9 @@ export async function screenResult(db: Db, screen: Screen, date?: string): Promi
   // Matching against the list also keeps a malformed date out of the query.
   if (date !== undefined && !tradingDays.includes(date)) return null;
   const tradeDate = date ?? tradingDays[0];
-  if (tradeDate === undefined) return { tradingDays, tradeDate: null, securities: [] };
+  if (tradeDate === undefined) {
+    return { tradingDays, tradeDate: null, securities: [], symbolsMissingBetaOrMarketCap: [] };
+  }
 
   const rankBy = `f.${RANKING_COLUMNS[screen.rankBy]}`;
   const order = screen.direction === "highestFirst" ? "DESC" : "ASC";
@@ -227,6 +234,8 @@ export async function screenResult(db: Db, screen: Screen, date?: string): Promi
        AND (NOT $5 OR f.close > f.ma_200)
        AND ($6::float8 IS NULL OR f.close >= $6 * f.high_52w)
        AND ($7::int IS NULL OR f.circuit_hits_1y <= $7)
+       AND ($8::float8 IS NULL OR f.beta_1y IS NULL OR f.beta_1y <= $8)
+       AND ($9::numeric IS NULL OR i.issue_size IS NULL OR i.issue_size * b.close >= $9 * 10000000)
      ORDER BY ${rankBy} ${order}, COALESCE(s.symbol, f.symbol)`,
     [
       tradeDate,
@@ -236,10 +245,21 @@ export async function screenResult(db: Db, screen: Screen, date?: string): Promi
       screen.aboveMa200 ?? false,
       screen.minShareOf52wHigh ?? null,
       screen.maxCircuitHits ?? null,
+      screen.maxBeta ?? null,
+      screen.minMarketCapCr ?? null,
     ],
   );
 
-  return { tradingDays, tradeDate, securities: rows.map((r, i) => ({ rank: i + 1, ...r })) };
+  const isMissingLimitedValue = (r: (typeof rows)[number]) =>
+    (screen.maxBeta !== undefined && r.beta === null) ||
+    (screen.minMarketCapCr !== undefined && r.marketCapCr === null);
+
+  return {
+    tradingDays,
+    tradeDate,
+    securities: rows.filter((r) => !isMissingLimitedValue(r)).map((r, i) => ({ rank: i + 1, ...r })),
+    symbolsMissingBetaOrMarketCap: rows.filter(isMissingLimitedValue).map((r) => r.symbol).sort(),
+  };
 }
 
 export interface MarketHealthDay {

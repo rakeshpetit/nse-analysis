@@ -12,6 +12,9 @@ export interface Screen {
   aboveMa200?: boolean;
   minShareOf52wHigh?: number;
   maxCircuitHits?: number;
+  /** Beta 1y. */
+  maxBeta?: number;
+  minMarketCapCr?: number;
   rankBy: RankingFactor;
   direction: "highestFirst" | "lowestFirst";
 }
@@ -55,7 +58,22 @@ export const LOW_BETA: Screen = {
   direction: "lowestFirst",
 };
 
-export const SCREENS: Screen[] = [SHARPE_MOMENTUM, AVERAGED_SHARPE_MOMENTUM, LOW_VOLATILITY, LOW_BETA];
+export const MODERATE_BETA_MOMENTUM: Screen = {
+  ...AVERAGED_SHARPE_MOMENTUM,
+  slug: "moderate-beta-momentum",
+  name: "Moderate Beta Momentum",
+  series: ["EQ"],
+  maxBeta: 1.25,
+  minMarketCapCr: 900,
+};
+
+export const SCREENS: Screen[] = [
+  SHARPE_MOMENTUM,
+  AVERAGED_SHARPE_MOMENTUM,
+  LOW_VOLATILITY,
+  LOW_BETA,
+  MODERATE_BETA_MOMENTUM,
+];
 
 /** How many Securities of a Screen Result a page can show, the default first. */
 export const SCREEN_SHOWN_COUNTS = [30, 50, 100];

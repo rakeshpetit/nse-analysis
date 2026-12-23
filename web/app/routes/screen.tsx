@@ -25,6 +25,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     shownCount,
     passingCount: result.securities.length,
     securities: result.securities.slice(0, shownCount),
+    symbolsMissingBetaOrMarketCap: result.symbolsMissingBetaOrMarketCap,
   };
 }
 
@@ -34,6 +35,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
 
 export default function ScreenPage({ loaderData }: Route.ComponentProps) {
   const { name, showsAveragedColumns, tradingDays, tradeDate, shownCount, passingCount, securities } = loaderData;
+  const { symbolsMissingBetaOrMarketCap } = loaderData;
   const submit = useSubmit();
 
   return (
@@ -79,6 +81,9 @@ export default function ScreenPage({ loaderData }: Route.ComponentProps) {
               <button type="submit">Apply</button>
             </noscript>
           </Form>
+          {symbolsMissingBetaOrMarketCap.length > 0 && (
+            <p>Left out because Beta or Market Cap is missing: {symbolsMissingBetaOrMarketCap.join(", ")}</p>
+          )}
           <div className={styles.scroll}>
             <table className={styles.table}>
               <thead>
