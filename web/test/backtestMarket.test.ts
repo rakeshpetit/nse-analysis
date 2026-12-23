@@ -101,6 +101,7 @@ it("reads the Benchmark's closes between two days", async () => {
 
 it("ranks and explains by the moving average the Screen asks for", async () => {
   const day = "2026-11-20";
+  for (const id of ["UNDER50", "UNDER200"]) await seedBar(t.writer, { id, date: day, close: 100 });
   await seedFactor(t.writer, { id: "UNDER50", date: day, ma50: 110, ma200: 90 });
   await seedFactor(t.writer, { id: "UNDER200", date: day, ma50: 90, ma200: 110 });
   const market50 = backtestMarket(db, { ...LOW_VOLATILITY, aboveMa: 50 });
