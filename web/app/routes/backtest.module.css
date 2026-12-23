@@ -1,0 +1,74 @@
+.settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.settings label {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.settings .count {
+  width: 6rem;
+}
+
+.settings .seed {
+  width: 9rem;
+}
+
+.errors {
+  color: var(--down);
+}
+
+.limits {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.month {
+  border-top: 1px solid var(--line);
+}
+
+.month summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  padding: 0.75rem 0;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.month summary:hover {
+  background: var(--hover);
+}
+
+.month summary::before {
+  content: "▸";
+  color: var(--muted);
+}
+
+.month[open] summary::before {
+  content: "▾";
+}
+
+.monthName {
+  min-width: 9rem;
+  font-weight: 600;
+}
+
+.month h3 {
+  margin: 1rem 0 0.25rem;
+  font-size: 0.9375rem;
+}
+
+.notes {
+  margin: 0.5rem 0 1rem;
+  padding-left: 1.25rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}

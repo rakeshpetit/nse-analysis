@@ -135,6 +135,18 @@ export function checkLimits(screen: Screen, values: Record<FilteredValue, number
   return outcome;
 }
 
+/** The first limit these values break, or have no value for, in words; undefined when there is none. */
+export function describeFailedLimit(screen: Screen, values: Record<FilteredValue, number | null>): string | undefined {
+  for (const { key, label, min, max } of filtersOf(screen)) {
+    if (min.value === undefined && max.value === undefined) continue;
+    const value = values[key];
+    if (value === null) return `no ${label}`;
+    if (min.value !== undefined && value < min.value) return `${label} ${Number(value.toFixed(2))}, min ${min.value}`;
+    if (max.value !== undefined && value > max.value) return `${label} ${Number(value.toFixed(2))}, max ${max.value}`;
+  }
+  return undefined;
+}
+
 const DECIMAL_NUMBER = /^-?(\d+|\d*\.\d+)(e[+-]?\d+)?$/i;
 
 function parseLimit(text: string): number | undefined {
@@ -175,4 +187,15 @@ export function applyLimitParams(screen: Screen, searchParams: URLSearchParams):
     isChanged = true;
   }
   return { screen: { ...screen, limits }, isChanged, redundantParams };
+}
+
+/** Only the limits among a page's parameters, for a link to another page about the same Screen. */
+export function changedLimitParams(screen: Screen, searchParams: URLSearchParams): URLSearchParams {
+  const params = filtersOf(screen).flatMap(({ min, max }) => [min.param, max.param]);
+  return new URLSearchParams(
+    params.flatMap((param) => {
+      const value = searchParams.get(param);
+      return value === null ? [] : [[param, value]];
+    }),
+  );
 }

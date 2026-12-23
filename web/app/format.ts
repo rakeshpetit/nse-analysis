@@ -37,11 +37,31 @@ export function formatQuantity(value: number): string {
   return quantity.format(value);
 }
 
+const heldQuantity = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
+
+/** A quantity that a rights issue or demerger may have left with a fraction, e.g. `1,234.56`. */
+export function formatHeldQuantity(value: number): string {
+  return heldQuantity.format(value);
+}
+
+/** Whole rupees with Indian digit grouping, e.g. `₹20,00,000`, `-₹1,500`. */
+export function formatRupees(value: number): string {
+  const rounded = Math.round(value);
+  return `${rounded < 0 ? "-" : ""}₹${quantity.format(Math.abs(rounded))}`;
+}
+
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 /** A Trading Day (YYYY-MM-DD) as `12 Nov 2026`. */
 export function formatDay(date: string): string {
   return day.format(new Date(date));
+}
+
+const month = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+
+/** The month of a Trading Day (YYYY-MM-DD) as `November 2026`. */
+export function formatMonth(date: string): string {
+  return month.format(new Date(date));
 }
 
 /** A percentage with two decimals, e.g. `23.45%`. */

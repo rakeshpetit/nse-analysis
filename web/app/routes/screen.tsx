@@ -3,6 +3,7 @@ import { getDb, screenResult } from "../data.server";
 import { formatCrore, formatDay, formatPercent, formatPositiveDays, formatPrice, formatRatio, formatTurnover } from "../format";
 import {
   applyLimitParams,
+  changedLimitParams,
   filtersOf,
   parseShownCount,
   SCREEN_SHOWN_COUNTS,
@@ -35,6 +36,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   if (!result) throw data(null, { status: 404, statusText: "Not Found" });
 
   const filters = filtersOf(adjusted.screen);
+  const limitParams = changedLimitParams(adjusted.screen, searchParams);
   for (const { min, max } of filters) {
     searchParams.delete(min.param);
     searchParams.delete(max.param);
@@ -42,6 +44,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 
   return {
     name: screen.name,
+    backtestPath: `${path}/backtest?${limitParams}`,
     filters,
     resetTo: adjusted.isChanged ? `${path}?${searchParams}` : null,
     showsAveragedColumn: showsAveragedSharpe(screen),
@@ -60,7 +63,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
 
 export default function ScreenPage({ loaderData }: Route.ComponentProps) {
   const { name, showsAveragedColumn, tradingDays, tradeDate, shownCount, passingCount, securities } = loaderData;
-  const { symbolsMissingValue, filters, resetTo } = loaderData;
+  const { symbolsMissingValue, filters, resetTo, backtestPath } = loaderData;
   const limitedCount = filters.filter((f) => f.min.value !== undefined || f.max.value !== undefined).length;
   const reset = resetTo !== null && <Link to={resetTo}>Reset to the fixed Screen</Link>;
 
@@ -135,6 +138,7 @@ export default function ScreenPage({ loaderData }: Route.ComponentProps) {
                   ))}
                 </select>
               </label>
+              <Link to={backtestPath}>Backtest this Screen</Link>
             </div>
             <div className={styles.results}>
               {resetTo !== null && (

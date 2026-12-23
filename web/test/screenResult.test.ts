@@ -63,6 +63,7 @@ describe("screenResult", () => {
     expect(securities).toHaveLength(33);
     expect(securities[0]).toEqual({
       rank: 1,
+      securityId: "TIE_A",
       symbol: "TIE_A",
       name: "Tie Industries Limited",
       series: "EQ",

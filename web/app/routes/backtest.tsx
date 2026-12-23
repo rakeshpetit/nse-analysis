@@ -1,0 +1,353 @@
+import { useMemo } from "react";
+import { data, Form, Link, redirect } from "react-router";
+import { runBacktest, type Backtest, type BacktestMonth, type BacktestNote, type SkipReason } from "../backtest";
+import { parseBacktestSettings } from "../backtestSettings";
+import { backtestMarket, benchmarkCloses, factorDays, getDb } from "../data.server";
+import {
+  changeDirection,
+  formatChange,
+  formatDay,
+  formatHeldQuantity,
+  formatMonth,
+  formatPercent,
+  formatPrice,
+  formatRupees,
+} from "../format";
+import { MarketChart, type MarketSeries } from "../MarketChart";
+import { applyLimitParams, changedLimitParams, filtersOf, SCREENS } from "../screens";
+import type { Route } from "./+types/backtest";
+import styles from "./backtest.module.css";
+import measureStyles from "./market-health.module.css";
+import tableStyles from "./table.module.css";
+
+const NAMED_SKIPS = 10;
+
+export async function loader({ params, request }: Route.LoaderArgs) {
+  const screen = SCREENS.find((s) => s.slug === params.slug);
+  if (!screen) throw data(null, { status: 404, statusText: "Not Found" });
+
+  const { searchParams } = new URL(request.url);
+  const adjusted = applyLimitParams(screen, searchParams);
+  if (!adjusted) throw data(null, { status: 404, statusText: "Not Found" });
+
+  const db = getDb();
+  const days = (await factorDays(db)).reverse();
+  const limitParams = changedLimitParams(screen, searchParams);
+  const screenPath = `/screens/${screen.slug}`;
+  const settingParams = new URLSearchParams(searchParams);
+  for (const param of limitParams.keys()) settingParams.delete(param);
+  const page = {
+    name: screen.name,
+    screenPath: `${screenPath}?${limitParams}`,
+    resetPath: `${screenPath}/backtest?${settingParams}`,
+    isChanged: adjusted.isChanged,
+    limitParams: [...limitParams],
+    changedLimits: filtersOf(screen).flatMap(({ label, min, max }) =>
+      [min, max].flatMap(({ param }, i) => {
+        const value = limitParams.get(param);
+        return value === null ? [] : [`${label} ${i === 0 ? "min" : "max"} ${value === "" ? "removed" : value}`];
+      }),
+    ),
+  };
+  if (days.length < 2) return { ...page, parsed: null, backtest: null };
+
+  const parsed = parseBacktestSettings(searchParams, days);
+  // The form submits every setting, changed or not.
+  const redundantParams = [...adjusted.redundantParams, ...parsed.redundantParams];
+  if (redundantParams.length > 0) {
+    for (const param of redundantParams) searchParams.delete(param);
+    throw redirect(`${screenPath}/backtest?${searchParams}`);
+  }
+
+  const { settings } = parsed;
+  if (!settings) return { ...page, parsed, backtest: null };
+
+  const rankingDay = days[days.indexOf(settings.startDay) - 1]!;
+  const benchmark = await benchmarkCloses(db, rankingDay, settings.endDay);
+  const backtest = await runBacktest(backtestMarket(db, adjusted.screen), settings, days, benchmark);
+  return { ...page, parsed, backtest };
+}
+
+export function meta({ loaderData }: Route.MetaArgs) {
+  return [{ title: loaderData ? `Backtest · ${loaderData.name}` : "Backtest" }];
+}
+
+export default function BacktestPage({ loaderData }: Route.ComponentProps) {
+  const { name, screenPath, resetPath, isChanged, limitParams, changedLimits, parsed, backtest } = loaderData;
+
+  return (
+    <main className="page wide">
+      <p>
+        <Link to={screenPath}>← {name}</Link>
+      </p>
+      <h1>Backtest · {name}</h1>
+      {parsed === null ? (
+        <p>
+          Not enough Factors yet. Run <code>yarn build</code>
+        </p>
+      ) : (
+        <>
+          {isChanged && (
+            <p>
+              Filters differ from {name}’s own: {changedLimits.join(", ")}.{" "}
+              <Link to={resetPath}>Reset to the fixed Screen</Link>
+            </p>
+          )}
+          {/* Keyed so that back and forward navigation resets what was typed. */}
+          <Form key={JSON.stringify(parsed.entered)} method="get" className={styles.settings}>
+            {limitParams.map(([param, value]) => (
+              <input key={param} type="hidden" name={param} value={value} />
+            ))}
+            <label>
+              Start date
+              <input type="date" name="start" defaultValue={parsed.entered.start} />
+            </label>
+            <label>
+              End date
+              <input type="date" name="end" defaultValue={parsed.entered.end} />
+            </label>
+            <label>
+              Number of stocks
+              <input className={styles.count} type="number" name="stocks" defaultValue={parsed.entered.stocks} />
+            </label>
+            <label>
+              Exit Rank
+              <input className={styles.count} type="number" name="exitRank" defaultValue={parsed.entered.exitRank} />
+            </label>
+            <label>
+              Seed (₹)
+              <input className={styles.seed} type="number" step="any" name="seed" defaultValue={parsed.entered.seed} />
+            </label>
+            <button type="submit">Run</button>
+          </Form>
+          {parsed.errors.length > 0 && (
+            <ul className={styles.errors} role="alert">
+              {parsed.errors.map((error) => (
+                <li key={error}>{error}</li>
+              ))}
+            </ul>
+          )}
+          {backtest && <Result backtest={backtest} />}
+        </>
+      )}
+    </main>
+  );
+}
+
+function Change({ pct }: { pct: number | null }) {
+  return <span className={tableStyles[changeDirection(pct)]}>{formatChange(pct)}</span>;
+}
+
+function Result({ backtest }: { backtest: Backtest }) {
+  const { days, values, benchmarkValues, months } = backtest;
+  const series = useMemo<MarketSeries[]>(
+    () => [
+      { label: "Backtest", color: "--series-1", shape: "line", values },
+      { label: "NIFTY 50", color: "--series-2", shape: "line", values: benchmarkValues },
+    ],
+    [values, benchmarkValues],
+  );
+
+  return (
+    <>
+      <p className={measureStyles.asOf}>
+        {formatDay(days[0]!)} to {formatDay(days.at(-1)!)}
+      </p>
+      <dl className={measureStyles.measures}>
+        <Measure label="Final value">{formatRupees(backtest.finalValue)}</Measure>
+        <Measure label="Return">
+          <Change pct={backtest.returnPct} />
+        </Measure>
+        <Measure label="NIFTY 50 return">
+          <Change pct={backtest.benchmarkReturnPct} />
+        </Measure>
+        <Measure label="Worst fall">{formatPercent(backtest.worstFallPct)}</Measure>
+        <Measure label="Trades">{backtest.tradeCount}</Measure>
+        <Measure label="Sales at a profit">
+          {backtest.profitableSalesPct === null ? "–" : `${backtest.profitableSalesPct.toFixed(0)}%`}
+        </Measure>
+      </dl>
+      <p className={styles.limits}>
+        The history starts in October 2025 and covers about one market phase, so a good result here is not proof that a
+        Screen works. Companies delisted before 13 Nov 2026 are missing, which makes results look somewhat better than
+        they were. Trading costs, taxes and dividends are ignored.
+      </p>
+      <MarketChart title="Value at each day’s close" dates={days} series={series} format={formatRupees} />
+      <h2>Months</h2>
+      {[...months].reverse().map((month, i) => (
+        // Keyed by the whole run so that a new one opens only its own latest month.
+        <Month key={`${days[0]}:${days.at(-1)}:${month.day}`} month={month} isOpen={i === 0} />
+      ))}
+    </>
+  );
+}
+
+function Measure({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+function Month({ month, isOpen }: { month: BacktestMonth; isOpen: boolean }) {
+  const { day, sold, bought, held, notes } = month;
+  return (
+    <details className={styles.month} open={isOpen}>
+      <summary>
+        <span className={styles.monthName}>{formatMonth(day)}</span>
+        <span>{formatRupees(month.value)}</span>
+        <span>
+          Return <Change pct={month.returnPct} />
+        </span>
+        <span>
+          NIFTY 50 <Change pct={month.benchmarkReturnPct} />
+        </span>
+        <span>
+          {sold.length} sold, {bought.length} bought
+        </span>
+        <span>Cash {formatRupees(month.cash)}</span>
+      </summary>
+      {notes.length > 0 && (
+        <ul className={styles.notes}>
+          {notes.map((note, i) => (
+            <li key={i}>
+              {formatDay(note.day)}: {describeNote(note)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {sold.length > 0 && (
+        <Table
+          title={`Sold (${sold.length})`}
+          headings={["Symbol", "Reason", "Sold on", "Bought on"]}
+          numericHeadings={["Rank then", "Rank now", "Bought at", "Sold at", "Quantity", "Gain", "Gain %"]}
+          rows={sold.map((s) => ({
+            symbol: s.symbol,
+            cells: [s.reason, formatDay(s.day), formatDay(s.boughtOn)],
+            numbers: [
+              s.rankWhenBought,
+              s.rank ?? "–",
+              formatPrice(s.boughtAt),
+              formatPrice(s.price),
+              s.quantity === s.boughtQuantity
+                ? formatHeldQuantity(s.quantity)
+                : `${formatHeldQuantity(s.quantity)} (was ${formatHeldQuantity(s.boughtQuantity)})`,
+              formatRupees(s.gain),
+              <Change pct={s.gainPct} />,
+            ],
+          }))}
+        />
+      )}
+      {bought.length > 0 && (
+        <Table
+          title={`Bought (${bought.length})`}
+          headings={["Symbol", "Name", "Bought on"]}
+          numericHeadings={["Rank", "Price", "Quantity", "Amount"]}
+          rows={bought.map((b) => ({
+            symbol: b.symbol,
+            cells: [b.name, formatDay(b.day)],
+            numbers: [b.rank, formatPrice(b.price), formatHeldQuantity(b.quantity), formatRupees(b.amount)],
+          }))}
+        />
+      )}
+      <Table
+        title={`Held after the trades on ${formatDay(day)}, at that day’s close (${held.length})`}
+        headings={["Symbol", "Name", "Bought on"]}
+        numericHeadings={["Rank", "Bought at", "Quantity", "Value", "Share", "Gain so far"]}
+        rows={held.map((h) => ({
+          symbol: h.symbol,
+          cells: [
+            [h.name, h.saleWaiting && "sale waiting", h.lastTradedOn && `last traded ${formatDay(h.lastTradedOn)}`]
+              .filter(Boolean)
+              .join(" · "),
+            formatDay(h.boughtOn),
+          ],
+          numbers: [
+            h.rank ?? "–",
+            formatPrice(h.boughtAt),
+            formatHeldQuantity(h.quantity),
+            formatRupees(h.value),
+            formatPercent(h.share),
+            <Change pct={h.gainPct} />,
+          ],
+        }))}
+      />
+    </details>
+  );
+}
+
+interface TableProps {
+  title: string;
+  headings: string[];
+  numericHeadings: string[];
+  rows: { symbol: string; cells: string[]; numbers: React.ReactNode[] }[];
+}
+
+function Table({ title, headings, numericHeadings, rows }: TableProps) {
+  return (
+    <>
+      <h3>{title}</h3>
+      <div className={tableStyles.scroll}>
+        <table className={tableStyles.table}>
+          <thead>
+            <tr>
+              {headings.map((h) => (
+                <th key={h}>{h}</th>
+              ))}
+              {numericHeadings.map((h) => (
+                <th key={h} className={tableStyles.num}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ symbol, cells, numbers }) => (
+              <tr key={symbol} className={tableStyles.row}>
+                <td>
+                  <Link to={`/companies/${encodeURIComponent(symbol)}`} className={tableStyles.link}>
+                    {symbol}
+                  </Link>
+                </td>
+                {cells.map((cell, i) => (
+                  <td key={i}>{cell}</td>
+                ))}
+                {numbers.map((number, i) => (
+                  <td key={i} className={tableStyles.num}>
+                    {number}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+const SKIP_REASONS: Record<SkipReason, string> = {
+  locked: "locked at the upper price limit",
+  notTraded: "not traded that day",
+  tooDear: "one share costs more than a place’s money",
+};
+
+function describeNote(note: BacktestNote): string {
+  switch (note.kind) {
+    case "skipped": {
+      const named = note.symbols.slice(0, NAMED_SKIPS).join(", ");
+      const rest = note.symbols.length - NAMED_SKIPS;
+      return `Skipped ${named}${rest > 0 ? ` and ${rest} more` : ""}: ${SKIP_REASONS[note.reason]}`;
+    }
+    case "placesEmpty":
+      return `${note.count} of the places couldn’t be filled, so their share stays in cash`;
+    case "saleDelayed":
+      return `${note.symbol} couldn’t be sold: ${note.reason === "locked" ? "locked at the lower price limit" : "not traded that day"}`;
+    case "saleCancelled":
+      return `${note.symbol} was waiting to be sold but qualifies again, so it is kept`;
+    case "quantityChanged":
+      return `${note.symbol} quantity ×${formatHeldQuantity(note.factor)} for a Corporate Action, ${formatHeldQuantity(note.from)} → ${formatHeldQuantity(note.to)} shares`;
+  }
+}

@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: AFK
 blocked_by: []
 ---
@@ -49,24 +49,47 @@ An invalid setting gets a message on the page that says what is wrong with it.
 
 ### Page
 
-- **Summary:** final value, return, NIFTY 50's return with the same seed over the same period, worst fall (the largest drop from a peak, on daily closes), number of trades, and the percentage of sales made at a profit.
+- **Summary:** final value, return, NIFTY 50's return with the same seed over the same period (bought at the close before the start date, as only its closes are loaded), worst fall (the largest drop from a peak, on daily closes), number of trades, and the percentage of sales made at a profit.
 - **Chart:** daily value of the Backtest against NIFTY 50.
 - **Months:** newest first, with only the latest expanded. Each heading gives the value, the month's return, NIFTY 50's return, how many were sold and bought, and the cash.
   - **Sold:** rank when bought and now, reason, buy date and price, sell price, quantity, gain in ₹ and %. The reason is the rank ("rank 63") or the filter it failed ("below MA 200").
   - **Bought:** rank, price, quantity, amount.
   - **Held**, right after that month's Rebalance: rank, buy date and price, quantity, value, share of the portfolio, gain so far.
-  - **Notes:** skipped buys, delayed sales and their later replacements, and quantity changes ("5:1 split, 100 → 500 shares").
+  - **Notes:** skipped buys, delayed sales and their later replacements, and quantity changes ("quantity ×5 for a Corporate Action, 100 → 500 shares").
 - **A short note** on the limits: the history is short and covers about one market phase, companies delisted before 2026-11-13 are missing so results look somewhat better than they were, and costs, taxes and dividends are ignored.
 
 ## Acceptance criteria
 
-- [ ] Each Screen page links to its Backtest, and changed limits carry over
-- [ ] The same URL gives the same Backtest, and nothing is written to the database
-- [ ] Each invalid setting shows its message instead of a result
-- [ ] Tests cover: a start mid-month and on a holiday; an end on a Rebalance day; ranks at and just below the Exit Rank; a Holding that leaves the Screen Result; too few Securities passing; a share dearer than its place's money; a skipped locked buy; a delayed sale with its replacement; a sale still waiting at the next Rebalance; a split while held; a Holding that stops trading
-- [ ] In every test, cash plus Holdings always equals the value shown, and cash is never negative
-- [ ] One month of a real Backtest, with at least one sale, is checked by hand against the Screen page and the Raw Files, and recorded here
-- [ ] The load time of the default Backtest, on a production build, is recorded here
+- [x] Each Screen page links to its Backtest, and changed limits carry over
+- [x] The same URL gives the same Backtest, and nothing is written to the database
+- [x] Each invalid setting shows its message instead of a result
+- [x] Tests cover: a start mid-month and on a holiday; an end on a Rebalance day; ranks at and just below the Exit Rank; a Holding that leaves the Screen Result; too few Securities passing; a share dearer than its place's money; a skipped locked buy; a delayed sale with its replacement; a sale still waiting at the next Rebalance; a split while held; a Holding that stops trading
+- [x] In every test, cash plus Holdings always equals the value shown, and cash is never negative
+- [x] One month of a real Backtest, with at least one sale, is checked by hand against the Screen page and the Raw Files, and recorded here
+- [x] The load time of the default Backtest, on a production build, is recorded here
+
+## Result
+
+Checked on the real database on 23 Dec 2026, with the default settings (3 Oct 2025 to 23 Dec 2026).
+
+**By hand: Sharpe Based Momentum, 1 Dec 2025.** It sold AGIIL (rank 74), SRM (rank 71), APOLLO, GABRIEL and VIMTALABS (not in the Screen Result), and bought LTF, GRMOVER, KRISHANA, RBLBANK and ABCAPITAL (ranks 6, 10, 12, 14 and 15). The ranks match the Screen page for 28 Nov 2025, and all ten prices match the opens in `files/2025/DEC/01DEC2025.csv`.
+
+**Every trade.** The gain on each of the 265 sales across the five Screens matches the one worked out separately from Adjusted opens. Replaying the trades and pricing what is left from Adjusted closes gives the same final value for all five.
+
+| Screen | Return | Worst fall | Trades | Sales at a profit |
+| --- | --- | --- | --- | --- |
+| Sharpe Based Momentum | +102.6% | 13.4% | 128 | 39% |
+| Averaged Sharpe Momentum | +71.6% | 14.3% | 156 | 37% |
+| Moderate Beta Momentum | +70.1% | 13.8% | 148 | 33% |
+| Low Beta | +9.0% | 14.8% | 158 | 22% |
+| Low Volatility | +0.7% | 17.2% | 40 | 80% |
+| NIFTY 50 | +2.8% | | | |
+
+These cover one market phase and leave out costs, so they don't show that a Screen works.
+
+**Load time**, production build: 0.67 to 0.80s for each Screen.
+
+The type of a Corporate Action isn't in the database, only its Adjustment Factor, so the page says "quantity ×5" rather than "5:1 split".
 
 ## Out of scope
 

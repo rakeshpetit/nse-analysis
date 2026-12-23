@@ -1,6 +1,7 @@
 import pg from "pg";
 import { RANGE_MONTHS, type Range } from "./ranges";
-import { checkLimits, type RankingFactor, type Screen } from "./screens";
+import type { BacktestMarket, OpeningTrade, SecurityHistory } from "./backtest";
+import { checkLimits, describeFailedLimit, type RankingFactor, type Screen } from "./screens";
 
 /**
  * Every query the web app makes lives in this module (ADR 0004). It reads the pipeline's
@@ -143,6 +144,7 @@ export async function companyPrices(db: Db, symbol: string, range: Range): Promi
 
 export interface ScreenedSecurity {
   rank: number;
+  securityId: string;
   /** The Security's current symbol, even on a past Trading Day. */
   symbol: string;
   /** Company name; the symbol where none is known. */
@@ -186,49 +188,55 @@ const RANKING_COLUMNS: Record<RankingFactor, string> = {
   beta: "beta_1y",
 };
 
-/**
- * A Screen Result for one Trading Day, by default the latest. Null when `date` is given but has
- * no Factors.
- */
-export async function screenResult(db: Db, screen: Screen, date?: string): Promise<ScreenResult | null> {
-  const { rows: days } = await db.query<{ trade_date: string }>(
+/** Every Trading Day that has Factors, newest first. */
+export async function factorDays(db: Db): Promise<string[]> {
+  const { rows } = await db.query<{ trade_date: string }>(
     "SELECT DISTINCT trade_date::text AS trade_date FROM adjusted.screen_factor ORDER BY trade_date DESC",
   );
-  const tradingDays = days.map((d) => d.trade_date);
-  // Matching against the list also keeps a malformed date out of the query.
-  if (date !== undefined && !tradingDays.includes(date)) return null;
-  const tradeDate = date ?? tradingDays[0];
-  if (tradeDate === undefined) {
-    return { tradingDays, tradeDate: null, securities: [], symbolsMissingValue: [] };
-  }
+  return rows.map((d) => d.trade_date);
+}
 
+type UnrankedSecurity = Omit<ScreenedSecurity, "rank">;
+
+const SCREENED_COLUMNS = `
+  f.security_id AS "securityId",
+  COALESCE(s.symbol, f.symbol) AS symbol,
+  COALESCE(n.name, s.symbol, f.symbol) AS name,
+  f.series,
+  (i.issue_size * b.close / 10000000)::float8 AS "marketCapCr",
+  f.absolute_return_1y AS "absoluteReturn",
+  f.sharpe_return_1y AS "sharpeReturn",
+  f.beta_1y AS beta,
+  f.volatility_1y AS volatility,
+  f.positive_days_1y AS "positiveDays",
+  f.ma_200 AS ma200,
+  f.close::float8 AS close,
+  f.averaged_sharpe_return AS "averagedSharpeReturn",
+  f.circuit_hits_1y AS "circuitHits",
+  (f.median_turnover_1y / 10000000)::float8 AS "medianTurnoverCr",
+  ((f.high_52w - f.close::float8) * 100 / NULLIF(f.high_52w, 0))::float8 AS "below52wHigh"`;
+
+const SCREENED_TABLES = `
+  adjusted.screen_factor f
+  JOIN core.daily_bar b ON b.security_id = f.security_id AND b.trade_date = f.trade_date
+  LEFT JOIN LATERAL (
+    SELECT issue_size FROM core.issue_size
+    WHERE security_id = f.security_id AND trade_date <= f.trade_date
+    ORDER BY trade_date DESC LIMIT 1
+  ) i ON true
+  LEFT JOIN core.security_symbol s ON s.security_id = f.security_id AND s.to_date = 'infinity'
+  LEFT JOIN core.security_name n ON n.security_id = f.security_id`;
+
+async function screenDay(
+  db: Db,
+  screen: Screen,
+  tradeDate: string,
+): Promise<Pick<ScreenResult, "securities" | "symbolsMissingValue">> {
   const rankBy = `f.${RANKING_COLUMNS[screen.rankBy]}`;
   const order = screen.direction === "highestFirst" ? "DESC" : "ASC";
-  const { rows } = await db.query<Omit<ScreenedSecurity, "rank">>(
-    `SELECT COALESCE(s.symbol, f.symbol) AS symbol,
-            COALESCE(n.name, s.symbol, f.symbol) AS name,
-            f.series,
-            (i.issue_size * b.close / 10000000)::float8 AS "marketCapCr",
-            f.absolute_return_1y AS "absoluteReturn",
-            f.sharpe_return_1y AS "sharpeReturn",
-            f.beta_1y AS beta,
-            f.volatility_1y AS volatility,
-            f.positive_days_1y AS "positiveDays",
-            f.ma_200 AS ma200,
-            f.close::float8 AS close,
-            f.averaged_sharpe_return AS "averagedSharpeReturn",
-            f.circuit_hits_1y AS "circuitHits",
-            (f.median_turnover_1y / 10000000)::float8 AS "medianTurnoverCr",
-            ((f.high_52w - f.close::float8) * 100 / NULLIF(f.high_52w, 0))::float8 AS "below52wHigh"
-     FROM adjusted.screen_factor f
-     JOIN core.daily_bar b ON b.security_id = f.security_id AND b.trade_date = f.trade_date
-     LEFT JOIN LATERAL (
-       SELECT issue_size FROM core.issue_size
-       WHERE security_id = f.security_id AND trade_date <= f.trade_date
-       ORDER BY trade_date DESC LIMIT 1
-     ) i ON true
-     LEFT JOIN core.security_symbol s ON s.security_id = f.security_id AND s.to_date = 'infinity'
-     LEFT JOIN core.security_name n ON n.security_id = f.security_id
+  const { rows } = await db.query<UnrankedSecurity>(
+    `SELECT ${SCREENED_COLUMNS}
+     FROM ${SCREENED_TABLES}
      WHERE f.trade_date = $1 AND ${rankBy} IS NOT NULL
        AND f.in_universe
        AND f.series = ANY($2)
@@ -238,16 +246,110 @@ export async function screenResult(db: Db, screen: Screen, date?: string): Promi
   );
 
   const checked = rows.map((security) => ({ security, outcome: checkLimits(screen, security) }));
-
   return {
-    tradingDays,
-    tradeDate,
     securities: checked.filter((c) => c.outcome === "passes").map((c, i) => ({ rank: i + 1, ...c.security })),
     symbolsMissingValue: checked
       .filter((c) => c.outcome === "missing")
       .map((c) => c.security.symbol)
       .sort(),
   };
+}
+
+/**
+ * A Screen Result for one Trading Day, by default the latest. Null when `date` is given but has
+ * no Factors.
+ */
+export async function screenResult(db: Db, screen: Screen, date?: string): Promise<ScreenResult | null> {
+  const tradingDays = await factorDays(db);
+  // Matching against the list also keeps a malformed date out of the query.
+  if (date !== undefined && !tradingDays.includes(date)) return null;
+  const tradeDate = date ?? tradingDays[0];
+  if (tradeDate === undefined) {
+    return { tradingDays, tradeDate: null, securities: [], symbolsMissingValue: [] };
+  }
+  return { tradingDays, tradeDate, ...(await screenDay(db, screen, tradeDate)) };
+}
+
+export function backtestMarket(db: Db, screen: Screen): BacktestMarket {
+  return {
+    async ranking(day) {
+      const { securities } = await screenDay(db, screen, day);
+      return securities.map(({ securityId, symbol, name }) => ({ securityId, symbol, name }));
+    },
+
+    async whyNotRanked(day, securityIds) {
+      const { rows } = await db.query<UnrankedSecurity & { inUniverse: boolean }>(
+        `SELECT ${SCREENED_COLUMNS}, f.in_universe AS "inUniverse"
+         FROM ${SCREENED_TABLES}
+         WHERE f.trade_date = $1 AND f.security_id = ANY($2)`,
+        [day, securityIds],
+      );
+      const found = new Map(rows.map((row) => [row.securityId, row]));
+      return new Map(securityIds.map((id) => [id, whyNotScreened(screen, found.get(id))]));
+    },
+
+    async openingTrades(day) {
+      // Adjusted prices, so that an ex-date alone doesn't look like a move from the previous close.
+      const { rows } = await db.query<OpeningTrade & { securityId: string }>(
+        `SELECT b.security_id AS "securityId", b.open::float8 AS open,
+                CASE WHEN a.high <> a.low THEN NULL
+                     WHEN a.close > p.close THEN 'above'
+                     WHEN a.close < p.close THEN 'below' END AS locked
+         FROM core.daily_bar b
+         JOIN adjusted.daily_bar a ON a.security_id = b.security_id AND a.trade_date = b.trade_date
+         LEFT JOIN LATERAL (
+           SELECT close FROM adjusted.daily_bar
+           WHERE security_id = b.security_id AND trade_date < b.trade_date
+           ORDER BY trade_date DESC LIMIT 1
+         ) p ON true
+         WHERE b.trade_date = $1`,
+        [day],
+      );
+      return new Map(rows.map(({ securityId, open, locked }) => [securityId, { open, locked }]));
+    },
+
+    async histories(securityIds, from, to) {
+      const [closes, factors] = await Promise.all([
+        db.query<{ securityId: string; day: string; close: number }>(
+          `SELECT security_id AS "securityId", trade_date::text AS day, close::float8 AS close
+           FROM core.daily_bar WHERE security_id = ANY($1) AND trade_date BETWEEN $2 AND $3`,
+          [securityIds, from, to],
+        ),
+        db.query<{ securityId: string; exDate: string; factor: number }>(
+          `SELECT security_id AS "securityId", ex_date::text AS "exDate", factor::float8 AS factor
+           FROM adjusted.adjustment_factor
+           WHERE security_id = ANY($1) AND ex_date > $2 AND ex_date <= $3 AND factor <> 1
+           ORDER BY ex_date`,
+          [securityIds, from, to],
+        ),
+      ]);
+      const histories = new Map<string, SecurityHistory>(
+        securityIds.map((id) => [id, { closes: new Map(), factors: [] }]),
+      );
+      for (const { securityId, day, close } of closes.rows) histories.get(securityId)!.closes.set(day, close);
+      for (const { securityId, ...factor } of factors.rows) histories.get(securityId)!.factors.push(factor);
+      return histories;
+    },
+  };
+}
+
+function whyNotScreened(screen: Screen, security: (UnrankedSecurity & { inUniverse: boolean }) | undefined): string {
+  if (!security) return "didn’t trade on the ranking day";
+  if (!security.inUniverse) return "left the Universe";
+  if (!screen.series.includes(security.series)) return `moved to Series ${security.series}`;
+  if (screen.aboveMa200 && !(security.ma200 !== null && security.close > security.ma200)) return "not above MA 200";
+  if (security[screen.rankBy] === null) return "no value to rank by";
+  return describeFailedLimit(screen, security) ?? "not in the Screen Result";
+}
+
+/** The Benchmark's closes by Trading Day. */
+export async function benchmarkCloses(db: Db, from: string, to: string): Promise<Map<string, number>> {
+  const { rows } = await db.query<{ day: string; close: number }>(
+    `SELECT trade_date::text AS day, close::float8 AS close
+     FROM core.benchmark_close WHERE trade_date BETWEEN $1 AND $2`,
+    [from, to],
+  );
+  return new Map(rows.map(({ day, close }) => [day, close]));
 }
 
 export interface MarketHealthDay {
