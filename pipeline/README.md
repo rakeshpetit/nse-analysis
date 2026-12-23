@@ -298,7 +298,7 @@ SELECT * FROM adjusted.adjustment_factor ORDER BY symbol, ex_date;
 ## Factors
 
 `build` fills `adjusted.screen_factor`: one row per Security and Trading Day it traded on, from
-`FACTOR_START_DATE` (`src/config.ts`: 2026-10-01) to the latest (ADR 0005). Nothing ranks or filters
+`FACTOR_START_DATE` (`src/config.ts`: 2025-10-01) to the latest (ADR 0005). Nothing ranks or filters
 here. Every Factor uses Adjusted Prices, so it measures price only, not dividends.
 
 A 1y Lookback Window starts at the last Trading Day on or before the same date a year earlier and ends

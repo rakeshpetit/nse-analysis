@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 export const START_DATE = "2024-09-01";
 
 /** The first Trading Day that gets Factors (ADR 0005). */
-export const FACTOR_START_DATE = "2026-10-01";
+export const FACTOR_START_DATE = "2025-10-01";
 
 /** Where PR Archives live under the Raw Files directory. */
 export const PR_DIR = "pr";

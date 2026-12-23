@@ -194,8 +194,10 @@ const SIX_MONTH_START = "2026-04-03";
 const THREE_MONTH_START = "2026-07-03";
 
 describe("build: Factors", () => {
-  it("has a row for every Trading Day from 1 Oct 2026 to the latest, and none before", async () => {
-    expect(await firstAndLast()).toEqual({ first: "2026-10-01", last: "2026-10-09", days: 7 });
+  it("has a row for every Trading Day from 1 Oct 2025 to the latest, and none before", async () => {
+    const days = DAYS.filter((d) => d >= "2025-10-01").length;
+
+    expect(await firstAndLast()).toEqual({ first: "2025-10-01", last: "2026-10-09", days });
   });
 
   it("computes Absolute Return, Volatility and Sharpe Return over the year's window", async () => {
