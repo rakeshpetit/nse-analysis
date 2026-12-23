@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyLimitParams, checkLimits, filtersOf, LOW_VOLATILITY, MODERATE_BETA_MOMENTUM, SCREENS } from "../app/screens";
+import { applyLimitParams, changedFilterParams, checkLimits, filtersOf, LOW_VOLATILITY, MODERATE_BETA_MOMENTUM, SCREENS } from "../app/screens";
 
 const apply = (query: string, screen = MODERATE_BETA_MOMENTUM) =>
   applyLimitParams(screen, new URLSearchParams(query));
@@ -75,6 +75,37 @@ describe("applyLimitParams", () => {
 
   it.each([" ", "abc", "1,5", "1.2.3", "0x10", "Infinity", "NaN", "1e999", "1;DROP TABLE x"])("rejects %j", (value) => {
     expect(apply(`maxBeta=${encodeURIComponent(value)}`)).toBeUndefined();
+  });
+});
+
+describe("the moving average filter", () => {
+  it.each([200, 100, 50])("can be set to MA %d, on a Screen with or without one", (days) => {
+    const result = apply(`aboveMa=${days}`, LOW_VOLATILITY)!;
+
+    expect(result.screen.aboveMa).toBe(days);
+    expect(result.isChanged).toBe(true);
+  });
+
+  it("is removed when given empty", () => {
+    const result = apply("aboveMa=")!;
+
+    expect(result.screen.aboveMa).toBeUndefined();
+    expect(result.isChanged).toBe(true);
+  });
+
+  it("reports a parameter that repeats the Screen's own", () => {
+    expect(apply("aboveMa=200")).toMatchObject({ isChanged: false, redundantParams: ["aboveMa"] });
+    expect(apply("aboveMa=", LOW_VOLATILITY)).toMatchObject({ isChanged: false, redundantParams: ["aboveMa"] });
+  });
+
+  it.each(["150", "20", "200.0", "abc"])("rejects %j", (value) => {
+    expect(apply(`aboveMa=${value}`)).toBeUndefined();
+  });
+
+  it("carries over to links about the same Screen", () => {
+    const params = changedFilterParams(LOW_VOLATILITY, new URLSearchParams("aboveMa=50&date=2026-11-12"));
+
+    expect(params.toString()).toBe("aboveMa=50");
   });
 });
 

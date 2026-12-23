@@ -2,8 +2,9 @@ import { data, Form, Link, redirect } from "react-router";
 import { getDb, screenResult } from "../data.server";
 import { formatCrore, formatDay, formatPercent, formatPositiveDays, formatPrice, formatRatio, formatTurnover } from "../format";
 import {
+  ABOVE_MA_PARAM,
   applyLimitParams,
-  changedLimitParams,
+  changedFilterParams,
   filtersOf,
   parseShownCount,
   SCREEN_SHOWN_COUNTS,
@@ -13,6 +14,7 @@ import {
 import type { Route } from "./+types/screen";
 import styles from "./screen.module.css";
 import tableStyles from "./table.module.css";
+import { MaFilterOptions } from "../MaFilterOptions";
 
 export async function loader({ params, request }: Route.LoaderArgs) {
   const screen = SCREENS.find((s) => s.slug === params.slug);
@@ -36,7 +38,8 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   if (!result) throw data(null, { status: 404, statusText: "Not Found" });
 
   const filters = filtersOf(adjusted.screen);
-  const limitParams = changedLimitParams(adjusted.screen, searchParams);
+  const filterParams = changedFilterParams(adjusted.screen, searchParams);
+  searchParams.delete(ABOVE_MA_PARAM);
   for (const { min, max } of filters) {
     searchParams.delete(min.param);
     searchParams.delete(max.param);
@@ -44,7 +47,8 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 
   return {
     name: screen.name,
-    backtestPath: `${path}/backtest?${limitParams}`,
+    backtestPath: `${path}/backtest?${filterParams}`,
+    aboveMa: adjusted.screen.aboveMa ?? "",
     filters,
     resetTo: adjusted.isChanged ? `${path}?${searchParams}` : null,
     showsAveragedColumn: showsAveragedSharpe(screen),
@@ -63,8 +67,9 @@ export function meta({ loaderData }: Route.MetaArgs) {
 
 export default function ScreenPage({ loaderData }: Route.ComponentProps) {
   const { name, showsAveragedColumn, tradingDays, tradeDate, shownCount, passingCount, securities } = loaderData;
-  const { symbolsMissingValue, filters, resetTo, backtestPath } = loaderData;
-  const limitedCount = filters.filter((f) => f.min.value !== undefined || f.max.value !== undefined).length;
+  const { symbolsMissingValue, filters, aboveMa, resetTo, backtestPath } = loaderData;
+  const limitedCount =
+    filters.filter((f) => f.min.value !== undefined || f.max.value !== undefined).length + (aboveMa === "" ? 0 : 1);
   const reset = resetTo !== null && <Link to={resetTo}>Reset to the fixed Screen</Link>;
 
   return (
@@ -94,6 +99,12 @@ export default function ScreenPage({ loaderData }: Route.ComponentProps) {
           >
             <details className={styles.filters}>
               <summary>Filters ({limitedCount})</summary>
+              <fieldset>
+                <legend>Close above</legend>
+                <select key={aboveMa} name={ABOVE_MA_PARAM} aria-label="Close above" defaultValue={aboveMa}>
+                  <MaFilterOptions />
+                </select>
+              </fieldset>
               {filters.map(({ key, label, min, max }) => (
                 <fieldset key={key}>
                   <legend>{label}</legend>

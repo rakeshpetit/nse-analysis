@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { backtestMarket, benchmarkCloses, openDb } from "../app/data.server";
-import { MODERATE_BETA_MOMENTUM } from "../app/screens";
+import { LOW_VOLATILITY, MODERATE_BETA_MOMENTUM } from "../app/screens";
 import { createTestDb, seedBar, seedFactor, seedIssueSize, type SeedFactor, type TestDb } from "./testDb";
 
 const DAY = "2026-11-12";
@@ -97,4 +97,14 @@ it("reads the Benchmark's closes between two days", async () => {
   await t.writer.query("INSERT INTO core.benchmark_close VALUES ('2026-11-10', 1), ($1, 2), ($2, 3)", [BEFORE, DAY]);
 
   expect(await benchmarkCloses(db, BEFORE, DAY)).toEqual(new Map([[BEFORE, 2], [DAY, 3]]));
+});
+
+it("ranks and explains by the moving average the Screen asks for", async () => {
+  const day = "2026-11-20";
+  await seedFactor(t.writer, { id: "UNDER50", date: day, ma50: 110, ma200: 90 });
+  await seedFactor(t.writer, { id: "UNDER200", date: day, ma50: 90, ma200: 110 });
+  const market50 = backtestMarket(db, { ...LOW_VOLATILITY, aboveMa: 50 });
+
+  expect((await market50.ranking(day)).map((s) => s.symbol)).toEqual(["UNDER200"]);
+  expect(Object.fromEntries(await market50.whyNotRanked(day, ["UNDER50"]))).toEqual({ UNDER50: "not above MA 50" });
 });

@@ -227,6 +227,9 @@ const SCREENED_TABLES = `
   LEFT JOIN core.security_symbol s ON s.security_id = f.security_id AND s.to_date = 'infinity'
   LEFT JOIN core.security_name n ON n.security_id = f.security_id`;
 
+/** True of every Security when the Screen has no moving average filter. */
+const passesMa = (screen: Screen) => (screen.aboveMa ? `COALESCE(f.close > f.ma_${screen.aboveMa}, false)` : "true");
+
 async function screenDay(
   db: Db,
   screen: Screen,
@@ -240,9 +243,9 @@ async function screenDay(
      WHERE f.trade_date = $1 AND ${rankBy} IS NOT NULL
        AND f.in_universe
        AND f.series = ANY($2)
-       AND (NOT $3 OR f.close > f.ma_200)
+       AND ${passesMa(screen)}
      ORDER BY ${rankBy} ${order}, COALESCE(s.symbol, f.symbol)`,
-    [tradeDate, screen.series, screen.aboveMa200 ?? false],
+    [tradeDate, screen.series],
   );
 
   const checked = rows.map((security) => ({ security, outcome: checkLimits(screen, security) }));
@@ -278,8 +281,8 @@ export function backtestMarket(db: Db, screen: Screen): BacktestMarket {
     },
 
     async whyNotRanked(day, securityIds) {
-      const { rows } = await db.query<UnrankedSecurity & { inUniverse: boolean }>(
-        `SELECT ${SCREENED_COLUMNS}, f.in_universe AS "inUniverse"
+      const { rows } = await db.query<ExplainedSecurity>(
+        `SELECT ${SCREENED_COLUMNS}, f.in_universe AS "inUniverse", ${passesMa(screen)} AS "passesMa"
          FROM ${SCREENED_TABLES}
          WHERE f.trade_date = $1 AND f.security_id = ANY($2)`,
         [day, securityIds],
@@ -333,11 +336,13 @@ export function backtestMarket(db: Db, screen: Screen): BacktestMarket {
   };
 }
 
-function whyNotScreened(screen: Screen, security: (UnrankedSecurity & { inUniverse: boolean }) | undefined): string {
+type ExplainedSecurity = UnrankedSecurity & { inUniverse: boolean; passesMa: boolean };
+
+function whyNotScreened(screen: Screen, security: ExplainedSecurity | undefined): string {
   if (!security) return "didn’t trade on the ranking day";
   if (!security.inUniverse) return "left the Universe";
   if (!screen.series.includes(security.series)) return `moved to Series ${security.series}`;
-  if (screen.aboveMa200 && !(security.ma200 !== null && security.close > security.ma200)) return "not above MA 200";
+  if (!security.passesMa) return `not above MA ${screen.aboveMa}`;
   if (security[screen.rankBy] === null) return "no value to rank by";
   return describeFailedLimit(screen, security) ?? "not in the Screen Result";
 }

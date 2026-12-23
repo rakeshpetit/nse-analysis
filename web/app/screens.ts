@@ -20,11 +20,20 @@ export type FilteredValue = keyof typeof FILTER_LABELS;
 /** A limit's URL parameter (ADR 0006), e.g. `maxBeta`. */
 export type LimitParam = `${"min" | "max"}${Capitalize<FilteredValue>}`;
 
+/** The moving averages, in days, a Screen can require a close above. */
+export const MA_FILTER_DAYS = [200, 100, 50] as const;
+
+export type MaFilterDays = (typeof MA_FILTER_DAYS)[number];
+
+export const ABOVE_MA_PARAM = "aboveMa";
+
+export type ScreenParam = LimitParam | typeof ABOVE_MA_PARAM;
+
 export interface Screen {
   slug: string;
   name: string;
   series: string[];
-  aboveMa200?: boolean;
+  aboveMa?: MaFilterDays;
   /** Inclusive, in the units of the filter labels. */
   limits: Partial<Record<LimitParam, number>>;
   rankBy: RankingFactor;
@@ -35,7 +44,7 @@ export const SHARPE_MOMENTUM: Screen = {
   slug: "sharpe-momentum",
   name: "Sharpe Based Momentum",
   series: ["EQ", "BE"],
-  aboveMa200: true,
+  aboveMa: 200,
   limits: { minMedianTurnoverCr: 1, minAbsoluteReturn: 6.5, maxBelow52wHigh: 25 },
   rankBy: "sharpeReturn",
   direction: "highestFirst",
@@ -62,7 +71,7 @@ export const LOW_BETA: Screen = {
   slug: "low-beta",
   name: "Low Beta",
   series: ["EQ"],
-  aboveMa200: true,
+  aboveMa: 200,
   limits: { minMedianTurnoverCr: 1 },
   rankBy: "beta",
   direction: "lowestFirst",
@@ -159,17 +168,28 @@ export interface AdjustedScreen {
   screen: Screen;
   isChanged: boolean;
   /** Parameters repeating what the Screen already does, which its URL leaves out. */
-  redundantParams: LimitParam[];
+  redundantParams: ScreenParam[];
 }
 
 /**
- * A Screen with the limits in the URL, where an empty one removes the Screen's own; undefined
- * when one of them isn't a number.
+ * A Screen with the filters in the URL, where an empty one removes the Screen's own; undefined
+ * when one of them isn't a value it can take.
  */
 export function applyLimitParams(screen: Screen, searchParams: URLSearchParams): AdjustedScreen | undefined {
   const limits = { ...screen.limits };
-  const redundantParams: LimitParam[] = [];
+  const redundantParams: ScreenParam[] = [];
   let isChanged = false;
+  let { aboveMa } = screen;
+  const maText = searchParams.get(ABOVE_MA_PARAM);
+  if (maText !== null) {
+    const days = MA_FILTER_DAYS.find((d) => String(d) === maText);
+    if (days === undefined && maText !== "") return undefined;
+    if (days === screen.aboveMa) redundantParams.push(ABOVE_MA_PARAM);
+    else {
+      aboveMa = days;
+      isChanged = true;
+    }
+  }
   for (const { param, value: ownValue } of filtersOf(screen).flatMap((f) => [f.min, f.max])) {
     const text = searchParams.get(param);
     if (text === null) continue;
@@ -186,12 +206,12 @@ export function applyLimitParams(screen: Screen, searchParams: URLSearchParams):
     else limits[param] = value;
     isChanged = true;
   }
-  return { screen: { ...screen, limits }, isChanged, redundantParams };
+  return { screen: { ...screen, aboveMa, limits }, isChanged, redundantParams };
 }
 
-/** Only the limits among a page's parameters, for a link to another page about the same Screen. */
-export function changedLimitParams(screen: Screen, searchParams: URLSearchParams): URLSearchParams {
-  const params = filtersOf(screen).flatMap(({ min, max }) => [min.param, max.param]);
+/** Only the filters among a page's parameters, for a link to another page about the same Screen. */
+export function changedFilterParams(screen: Screen, searchParams: URLSearchParams): URLSearchParams {
+  const params = [ABOVE_MA_PARAM, ...filtersOf(screen).flatMap(({ min, max }) => [min.param, max.param])];
   return new URLSearchParams(
     params.flatMap((param) => {
       const value = searchParams.get(param);

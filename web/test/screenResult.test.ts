@@ -150,6 +150,17 @@ describe("screenResult", () => {
     }
   });
 
+  it.each([
+    [50, { ma50: 100 }],
+    [100, { ma100: 100 }],
+    [200, { ma200: 100 }],
+  ] as const)("can require a close above MA %d alone", async (days, atAverage) => {
+    await seed({ id: "PASSES", ma50: 90, ma100: 90, ma200: 90 });
+    await seed({ id: "FAILS", ...atAverage });
+
+    expect(await passing({ ...LOW_VOLATILITY, aboveMa: days })).toEqual(["PASSES"]);
+  });
+
   it("has no Trading Days before any Factors are built", async () => {
     expect(await screenResult(db, SHARPE_MOMENTUM)).toEqual({
       tradingDays: [],

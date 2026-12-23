@@ -14,7 +14,8 @@ import {
   formatRupees,
 } from "../format";
 import { MarketChart, type MarketSeries } from "../MarketChart";
-import { applyLimitParams, changedLimitParams, filtersOf, SCREENS } from "../screens";
+import { MaFilterOptions } from "../MaFilterOptions";
+import { ABOVE_MA_PARAM, applyLimitParams, changedFilterParams, filtersOf, SCREENS } from "../screens";
 import type { Route } from "./+types/backtest";
 import styles from "./backtest.module.css";
 import measureStyles from "./market-health.module.css";
@@ -33,22 +34,28 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 
   const db = getDb();
   const days = (await factorDays(db)).reverse();
-  const limitParams = changedLimitParams(screen, searchParams);
+  const filterParams = changedFilterParams(screen, searchParams);
   const screenPath = `/screens/${screen.slug}`;
   const settingParams = new URLSearchParams(searchParams);
-  for (const param of limitParams.keys()) settingParams.delete(param);
+  for (const param of filterParams.keys()) settingParams.delete(param);
   const page = {
     name: screen.name,
-    screenPath: `${screenPath}?${limitParams}`,
+    screenPath: `${screenPath}?${filterParams}`,
     resetPath: `${screenPath}/backtest?${settingParams}`,
     isChanged: adjusted.isChanged,
-    limitParams: [...limitParams],
-    changedLimits: filtersOf(screen).flatMap(({ label, min, max }) =>
-      [min, max].flatMap(({ param }, i) => {
-        const value = limitParams.get(param);
-        return value === null ? [] : [`${label} ${i === 0 ? "min" : "max"} ${value === "" ? "removed" : value}`];
-      }),
-    ),
+    aboveMa: adjusted.screen.aboveMa ?? "",
+    limitParams: [...filterParams].filter(([param]) => param !== ABOVE_MA_PARAM),
+    changedFilters: [
+      ...(adjusted.screen.aboveMa === screen.aboveMa
+        ? []
+        : [adjusted.screen.aboveMa ? `close above MA ${adjusted.screen.aboveMa}` : "moving average filter removed"]),
+      ...filtersOf(screen).flatMap(({ label, min, max }) =>
+        [min, max].flatMap(({ param }, i) => {
+          const value = filterParams.get(param);
+          return value === null ? [] : [`${label} ${i === 0 ? "min" : "max"} ${value === "" ? "removed" : value}`];
+        }),
+      ),
+    ],
   };
   if (days.length < 2) return { ...page, parsed: null, backtest: null };
 
@@ -74,7 +81,8 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export default function BacktestPage({ loaderData }: Route.ComponentProps) {
-  const { name, screenPath, resetPath, isChanged, limitParams, changedLimits, parsed, backtest } = loaderData;
+  const { name, screenPath, resetPath, isChanged, aboveMa, limitParams, changedFilters, parsed, backtest } =
+    loaderData;
 
   return (
     <main className="page wide">
@@ -90,12 +98,12 @@ export default function BacktestPage({ loaderData }: Route.ComponentProps) {
         <>
           {isChanged && (
             <p>
-              Filters differ from {name}’s own: {changedLimits.join(", ")}.{" "}
+              Filters differ from {name}’s own: {changedFilters.join(", ")}.{" "}
               <Link to={resetPath}>Reset to the fixed Screen</Link>
             </p>
           )}
           {/* Keyed so that back and forward navigation resets what was typed. */}
-          <Form key={JSON.stringify(parsed.entered)} method="get" className={styles.settings}>
+          <Form key={JSON.stringify([parsed.entered, aboveMa])} method="get" className={styles.settings}>
             {limitParams.map(([param, value]) => (
               <input key={param} type="hidden" name={param} value={value} />
             ))}
@@ -118,6 +126,12 @@ export default function BacktestPage({ loaderData }: Route.ComponentProps) {
             <label>
               Seed (₹)
               <input className={styles.seed} type="number" step="any" name="seed" defaultValue={parsed.entered.seed} />
+            </label>
+            <label>
+              Close above
+              <select name={ABOVE_MA_PARAM} defaultValue={aboveMa}>
+                <MaFilterOptions />
+              </select>
             </label>
             <button type="submit">Run</button>
           </Form>
