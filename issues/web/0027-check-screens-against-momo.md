@@ -90,13 +90,13 @@ Beta is within the tolerance above, so its cause wasn't pursued.
 | Sharpe Return 6m | 22 | 0.005 |
 | Sharpe Return 3m | 21 | 0.012 |
 
-Circuit Hits 1y matched exactly for 16 of 22. Across 163 stock pages and five windows, their counts fit "any close that moved within 0.01 points of 5, 10 or 20%" in 782 of 815 cases, and our rule in 684. Their rule counts closes that weren't at the day's extreme and misses real limit closes rounded to the tick, so ours stays. Two faults on our side turned up: #0032.
+Circuit Hits 1y matched exactly for 16 of 22. Across 163 stock pages and five windows, their counts fit "any close that moved within 0.01 points of 5, 10 or 20%" in 782 of 815 cases, and our rule in 684. Their rule counts closes that weren't at the day's extreme and misses real limit closes rounded to the tick, so ours stays. Two faults on our side turned up: #0036.
 
 ### Decisions
 
 - Keep price-only returns, our 1y start, √252 and demerger adjustment. Recorded in `pipeline/README.md`.
-- Fix the missed Circuit Hits: #0032.
-- `fetch` can't download corporate actions any more: #0033.
+- Fix the missed Circuit Hits: #0036.
+- `fetch` can't download corporate actions any more: #0037.
 
 ## Blocked by
 
