@@ -40,3 +40,6 @@ export const MIGRATIONS_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../migrations",
 );
+
+/** The Google Chrome that `fetch` drives. Override with CHROME_PATH. */
+export const CHROME_PATH = process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";

@@ -1,4 +1,5 @@
-import { NSE_REQUEST_GAP_MS } from "./config";
+import { chromeHttp } from "./chromeHttp";
+import { CHROME_PATH } from "./config";
 import type { Http } from "./fetch";
 
 /** A request that takes longer than this fails, so one hung connection cannot stall the whole run. */
@@ -12,34 +13,16 @@ const HEADERS = {
   Referer: "https://www.nseindia.com/",
 };
 
-/**
- * The real HTTP layer: a browser-like User-Agent on every request. NSE's `/api/` endpoints
- * refuse requests without the cookies its home page sets, so those are picked up once, lazily.
- * `fetchInputs` spaces out its own requests; the home page one is made here, so its gap is too.
- */
-export function nseHttp(sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))): Http {
-  let cookie: Promise<string> | undefined;
-  const homeCookie = () => {
-    cookie ??= fetch("https://www.nseindia.com/", { headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT_MS) })
-      .then(async (res) => {
-        await sleep(NSE_REQUEST_GAP_MS);
-        if (!res.ok) throw new Error(`HTTP ${res.status} for https://www.nseindia.com/`);
-        return res.headers
-          .getSetCookie()
-          .map((c) => c.split(";")[0])
-          .join("; ");
-      })
-      .catch((err) => {
-        cookie = undefined; // a failed attempt must not poison every later request
-        throw err;
-      });
-    return cookie;
-  };
+/** NSE's `/api/` refuses other clients. This page redirects to the host that then answers from inside it. */
+const API_PAGE_URL = "https://www.nseindia.com/companies-listing/corporate-filings-actions";
+const API_PAGE_SETTLE_MS = 10_000;
 
+/** The real HTTP layer: `/api/` through Chrome, everything else directly with a browser-like User-Agent. */
+export function nseHttp(): Http {
+  const api = chromeHttp({ pageUrl: API_PAGE_URL, chromePath: CHROME_PATH, settleMs: API_PAGE_SETTLE_MS });
   return async (url) => {
-    const headers: Record<string, string> = { ...HEADERS };
-    if (new URL(url).pathname.startsWith("/api/")) headers.Cookie = await homeCookie();
-    const res = await fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (new URL(url).pathname.startsWith("/api/")) return api(url);
+    const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT_MS) });
     return { status: res.status, body: Buffer.from(await res.arrayBuffer()) };
   };
 }

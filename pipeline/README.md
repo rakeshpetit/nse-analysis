@@ -10,6 +10,7 @@ The older `packages/stockdata` code is untouched.
 asdf install                      # Node pinned in .tool-versions
 yarn install                      # from the repo root
 createdb nse_pipeline
+# Google Chrome must be installed: `fetch` uses it (see "Fetch")
 export DATABASE_URL=postgres://localhost/nse_pipeline
 ```
 
@@ -55,6 +56,9 @@ Run from `pipeline/`:
   Nothing reads the name changes yet.
 - Existing files are never overwritten, so a second run straight after downloads nothing new.
 - Requests carry a browser-like User-Agent and are at least two seconds apart.
+- **Chrome.** NSE refuses the corporate actions list to other clients, so `fetch` needs Google Chrome for
+  it: a window opens for about 10 seconds, with a throwaway profile, and closes again. The other downloads
+  don't use it. `CHROME_PATH` overrides the macOS default.
 - A network failure or an unexpected body (an HTML error page) is reported per day or snapshot; the
   rest still run. Re-run `fetch` to retry. `yarn fetch` exits non-zero if anything failed.
 

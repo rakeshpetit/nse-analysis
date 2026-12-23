@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: AFK
 blocked_by: ["0011"]
 ---
@@ -20,11 +20,11 @@ Save the response body byte for byte, as `fetch` does now. A headless window was
 
 ## Acceptance criteria
 
-- [ ] `yarn fetch` saves `reference/corporate-actions/<today>.json` from a real NSE run
-- [ ] Chrome is closed afterwards, also when the download fails
-- [ ] A missing Chrome or a failed download is reported as other fetch failures are, and the rest of the run carries on
-- [ ] An error page is never saved as a snapshot
-- [ ] `pipeline/README.md` says that fetch needs Chrome
+- [x] `yarn fetch` saves `reference/corporate-actions/<today>.json` from a real NSE run
+- [x] Chrome is closed afterwards, also when the download fails
+- [x] A missing Chrome or a failed download is reported as other fetch failures are, and the rest of the run carries on
+- [x] An error page is never saved as a snapshot
+- [x] `pipeline/README.md` says that fetch needs Chrome
 
 ## Blocked by
 
