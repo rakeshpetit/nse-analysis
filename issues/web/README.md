@@ -13,3 +13,7 @@ Issues for the front-end in `web/`. Conventions are in [../README.md](../README.
 | 0027 | [Check the Screens against momoindiascreener](0027-check-screens-against-momo.md) | HITL | 0026, 0029 |
 | 0029 | [Averaged Sharpe Momentum screen](0029-averaged-sharpe-momentum.md) | AFK  | 0026, 0028 |
 | 0030 | [Market Health page](0030-market-health.md) | AFK  | 0025, 0028 |
+| 0032 | [Positive Days on every Screen](0032-positive-days.md) | AFK  | 0029       |
+| 0033 | [Moderate Beta Momentum screen](0033-moderate-beta-momentum.md) | AFK  | 0029       |
+| 0034 | [Do the new filters help, and does Positive Days need a cutoff?](0034-choose-positive-days-cutoff.md) | HITL | 0031, 0032, 0033 |
+| 0035 | [Fine-tune a Screen's filters from its page](0035-custom-filters.md) | AFK  | 0033       |

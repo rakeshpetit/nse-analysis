@@ -134,6 +134,10 @@ _Avoid_: composite score, blended momentum
 A Trading Day on which a Security closed at its upper or lower price limit. Touching the limit and closing away from it is not a Circuit Hit.
 _Avoid_: price-band hit (NSE's list, which counts touches), circuit breaker (that halts the whole market)
 
+**Positive Days**:
+The percentage of a Security's daily returns over a Lookback Window that are above zero. An unchanged close is not positive, and a Trading Day the Security didn't trade on is not counted.
+_Avoid_: up days, win rate, advances (that counts Securities on one day)
+
 **Benchmark**:
 The NIFTY 50 index, whose daily closes come from the Index Closes, used to measure how a Security moves with the market.
 _Avoid_: market, index (alone)

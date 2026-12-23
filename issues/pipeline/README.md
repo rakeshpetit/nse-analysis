@@ -25,3 +25,4 @@ Issues for the NSE data pipeline (`pipeline/`). Conventions are in [../README.md
 | 0023 | [Keep whole PR Archives and load the Benchmark](0023-pr-archives-and-benchmark.md) | AFK  | 0018                         |
 | 0024 | [Factors for every Trading Day from 2025-10-01](0024-factors.md)       | AFK  | 0023                         |
 | 0028 | [Averaged Sharpe Return, Circuit Hits and shorter moving averages](0028-averaged-sharpe-and-circuit-hits.md) | AFK  | 0026                         |
+| 0031 | [Start Factors on 2025-10-01, as decided](0031-factors-from-october-2025.md) | AFK  | 0028                         |
