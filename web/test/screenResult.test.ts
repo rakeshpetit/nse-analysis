@@ -76,6 +76,8 @@ describe("screenResult", () => {
       close: 100,
       averagedSharpeReturn: 2,
       circuitHits: 0,
+      medianTurnoverCr: 2,
+      below52wHigh: expect.closeTo(100 / 11, 8),
     });
     expect(securities[1]).toMatchObject({ rank: 2, symbol: "TIE_B", name: "TIE_B", marketCapCr: null });
     expect(securities[32]).toMatchObject({ rank: 33, symbol: "LOW" });
@@ -152,7 +154,7 @@ describe("screenResult", () => {
       tradingDays: [],
       tradeDate: null,
       securities: [],
-      symbolsMissingBetaOrMarketCap: [],
+      symbolsMissingValue: [],
     });
   });
 });
@@ -293,7 +295,7 @@ describe.each([
     await seedSized({ id: "HIGH_BETA", beta: 1.2501 });
     await seedSized({ id: "SMALL" }, SHARES_FOR_900_CR - 1);
 
-    expect(await result()).toMatchObject({ securities: [{ symbol: "EDGE" }], symbolsMissingBetaOrMarketCap: [] });
+    expect(await result()).toMatchObject({ securities: [{ symbol: "EDGE" }], symbolsMissingValue: [] });
   });
 
   it.each([
@@ -310,7 +312,7 @@ describe.each([
     await seedSized({ id: "FAILS", ...failing });
     await seedSized({ id: "FAILS_NO_BETA", ...failing, beta: null });
 
-    expect(await result()).toMatchObject({ securities: [{ symbol: "PASSES" }], symbolsMissingBetaOrMarketCap: [] });
+    expect(await result()).toMatchObject({ securities: [{ symbol: "PASSES" }], symbolsMissingValue: [] });
   });
 
   it("names, by symbol, the Securities left out only for a missing Beta or Market Cap", async () => {
@@ -321,7 +323,7 @@ describe.each([
 
     expect(await result()).toMatchObject({
       securities: [{ rank: 1, symbol: "PASSES" }],
-      symbolsMissingBetaOrMarketCap: ["NEITHER", "NO_BETA", "NO_CAP"],
+      symbolsMissingValue: ["NEITHER", "NO_BETA", "NO_CAP"],
     });
   });
 
@@ -329,7 +331,7 @@ describe.each([
     await seedSized({ id: "NO_BETA_SMALL", beta: null }, SHARES_FOR_900_CR - 1);
     await seedSized({ id: "NO_CAP_HIGH_BETA", beta: 2 }, null);
 
-    expect(await result()).toMatchObject({ securities: [], symbolsMissingBetaOrMarketCap: [] });
+    expect(await result()).toMatchObject({ securities: [], symbolsMissingValue: [] });
   });
 });
 
@@ -338,14 +340,24 @@ it("names no Security as left out on the other Screens", async () => {
 
   for (const screen of [SHARPE_MOMENTUM, AVERAGED_SHARPE_MOMENTUM, LOW_VOLATILITY, LOW_BETA]) {
     const result = (await screenResult(db, screen))!;
-    expect(result.symbolsMissingBetaOrMarketCap, screen.slug).toEqual([]);
+    expect(result.symbolsMissingValue, screen.slug).toEqual([]);
   }
 });
 
-it("applies changed thresholds, including a fraction of a Circuit Hit", async () => {
+it("applies changed limits, including a fraction of a Circuit Hit", async () => {
   await seed({ id: "A", circuitHits: 2, medianTurnover: 20_000_000 });
   await seed({ id: "B", circuitHits: 3, medianTurnover: 30_000_000 });
+  const { limits } = AVERAGED_SHARPE_MOMENTUM;
 
-  expect(await passing({ ...AVERAGED_SHARPE_MOMENTUM, maxCircuitHits: 2.5 })).toEqual(["A"]);
-  expect(await passing({ ...AVERAGED_SHARPE_MOMENTUM, minMedianTurnover: 20_000_000.5 })).toEqual(["B"]);
+  expect(await passing({ ...AVERAGED_SHARPE_MOMENTUM, limits: { ...limits, maxCircuitHits: 2.5 } })).toEqual(["A"]);
+  expect(await passing({ ...AVERAGED_SHARPE_MOMENTUM, limits: { ...limits, minMedianTurnoverCr: 2.5 } })).toEqual(["B"]);
+});
+
+it("names a Security with no value for a limit that was added", async () => {
+  await seed({ id: "KNOWN" });
+  await seed({ id: "UNKNOWN", positiveDays: null });
+
+  const result = (await screenResult(db, { ...LOW_VOLATILITY, limits: { minPositiveDays: 50 } }))!;
+
+  expect(result).toMatchObject({ securities: [{ symbol: "KNOWN" }], symbolsMissingValue: ["UNKNOWN"] });
 });

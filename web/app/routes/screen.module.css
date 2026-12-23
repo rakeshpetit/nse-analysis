@@ -1,0 +1,76 @@
+.layout {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "filters controls"
+    "results results";
+  align-items: start;
+  column-gap: 1.5rem;
+}
+
+.controls {
+  grid-area: controls;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.results {
+  grid-area: results;
+}
+
+.filters {
+  grid-area: filters;
+}
+
+.filters summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.filters fieldset {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.filters legend {
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.filters input {
+  width: 100%;
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-top: 1rem;
+}
+
+@media (min-width: 48rem) {
+  .layout:has(.filters[open]) {
+    grid-template-columns: 15rem minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      "filters controls"
+      "filters results";
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .layout:has(.filters[open]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "filters"
+      "controls"
+      "results";
+    row-gap: 1rem;
+  }
+}

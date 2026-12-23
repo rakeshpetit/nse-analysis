@@ -1,58 +1,107 @@
 import { describe, expect, it } from "vitest";
-import { applyThresholdParams, LOW_VOLATILITY, MODERATE_BETA_MOMENTUM, SCREENS, thresholdsOf } from "../app/screens";
+import { applyLimitParams, checkLimits, filtersOf, LOW_VOLATILITY, MODERATE_BETA_MOMENTUM, SCREENS } from "../app/screens";
 
 const apply = (query: string, screen = MODERATE_BETA_MOMENTUM) =>
-  applyThresholdParams(screen, new URLSearchParams(query));
+  applyLimitParams(screen, new URLSearchParams(query));
 
-describe("thresholdsOf", () => {
-  it("lists only the thresholds the Screen has, with its values", () => {
-    expect(thresholdsOf(LOW_VOLATILITY).map((t) => [t.param, t.value])).toEqual([["minMedianTurnover", 10_000_000]]);
-    expect(thresholdsOf(MODERATE_BETA_MOMENTUM).map((t) => t.param)).toEqual([
-      "minMedianTurnover",
-      "minAbsoluteReturn",
-      "minShareOf52wHigh",
-      "maxCircuitHits",
-      "maxBeta",
-      "minMarketCapCr",
+describe("filtersOf", () => {
+  it("offers every filter, and Averaged Sharpe Return only where the Screen ranks by it", () => {
+    const keys = (screen: typeof LOW_VOLATILITY) => filtersOf(screen).map((f) => f.key);
+
+    expect(keys(MODERATE_BETA_MOMENTUM)).toContain("averagedSharpeReturn");
+    expect(keys(LOW_VOLATILITY)).toEqual([
+      "marketCapCr",
+      "absoluteReturn",
+      "sharpeReturn",
+      "beta",
+      "volatility",
+      "positiveDays",
+      "circuitHits",
+      "medianTurnoverCr",
+      "below52wHigh",
     ]);
+  });
+
+  it("fills in the Screen's own limits", () => {
+    expect(filtersOf(MODERATE_BETA_MOMENTUM).find((f) => f.key === "beta")).toMatchObject({
+      min: { param: "minBeta", value: undefined },
+      max: { param: "maxBeta", value: 1.25 },
+    });
   });
 });
 
-describe("applyThresholdParams", () => {
-  it("leaves every Screen as it is without thresholds in the URL", () => {
+describe("applyLimitParams", () => {
+  it("leaves every Screen as it is without limits in the URL", () => {
     for (const screen of SCREENS) {
-      expect(apply("date=2026-11-12&show=50", screen)).toEqual({ screen, isChanged: false, ownValueParams: [] });
+      expect(apply("date=2026-11-12&show=50", screen)).toEqual({ screen, isChanged: false, redundantParams: [] });
     }
   });
 
-  it("replaces the thresholds given", () => {
-    expect(apply("maxBeta=0.8&minAbsoluteReturn=-5&date=2026-11-12")).toEqual({
-      screen: { ...MODERATE_BETA_MOMENTUM, maxBeta: 0.8, minAbsoluteReturn: -5 },
-      isChanged: true,
-      ownValueParams: [],
+  it("changes the limits given, and adds ones the Screen doesn't have", () => {
+    const result = apply("maxBeta=0.8&minBeta=-5&maxMarketCapCr=5000&date=2026-11-12")!;
+
+    expect(result.isChanged).toBe(true);
+    expect(result.screen.limits).toEqual({
+      ...MODERATE_BETA_MOMENTUM.limits,
+      maxBeta: 0.8,
+      minBeta: -5,
+      maxMarketCapCr: 5000,
     });
   });
 
-  it("reports the parameters that only repeat the Screen's own value", () => {
-    expect(apply("maxBeta=1.250&minMarketCapCr=900")).toEqual({
+  it("removes a limit of the Screen's own that is given empty", () => {
+    const result = apply("minAbsoluteReturn=")!;
+
+    expect(result.isChanged).toBe(true);
+    expect(result.screen.limits).not.toHaveProperty("minAbsoluteReturn");
+    expect(MODERATE_BETA_MOMENTUM.limits.minAbsoluteReturn).toBe(6.5);
+  });
+
+  it("reports the parameters that only repeat what the Screen does", () => {
+    expect(apply("maxBeta=1.250&minMarketCapCr=900&minBeta=")).toEqual({
       screen: MODERATE_BETA_MOMENTUM,
       isChanged: false,
-      ownValueParams: ["maxBeta", "minMarketCapCr"],
+      redundantParams: ["minMarketCapCr", "minBeta", "maxBeta"],
     });
   });
 
-  it("ignores a threshold the Screen doesn't have, and anything that isn't a threshold", () => {
-    expect(apply("maxBeta=0.5&rankBy=beta&series=SM&aboveMa200=0", LOW_VOLATILITY)).toEqual({
+  it("ignores a filter the Screen's page doesn't offer, and anything that isn't a limit", () => {
+    expect(apply("minAveragedSharpeReturn=1&rankBy=beta&series=SM&aboveMa200=0", LOW_VOLATILITY)).toEqual({
       screen: LOW_VOLATILITY,
       isChanged: false,
-      ownValueParams: [],
+      redundantParams: [],
     });
   });
 
-  it.each(["", " ", "abc", "1,5", "1.2.3", "0x10", "Infinity", "NaN", "1e999", "1e300", "1;DROP TABLE x"])(
-    "rejects %j",
-    (value) => {
-      expect(apply(`maxBeta=${encodeURIComponent(value)}`)).toBeUndefined();
-    },
-  );
+  it.each([" ", "abc", "1,5", "1.2.3", "0x10", "Infinity", "NaN", "1e999", "1;DROP TABLE x"])("rejects %j", (value) => {
+    expect(apply(`maxBeta=${encodeURIComponent(value)}`)).toBeUndefined();
+  });
+});
+
+describe("checkLimits", () => {
+  const values = {
+    marketCapCr: 1000,
+    absoluteReturn: 20,
+    averagedSharpeReturn: 2,
+    sharpeReturn: 2,
+    beta: 1,
+    volatility: 10,
+    positiveDays: 55,
+    circuitHits: 0,
+    medianTurnoverCr: 2,
+    below52wHigh: 5,
+  };
+  const screen = { ...LOW_VOLATILITY, limits: { minBeta: 1, maxBeta: 1, maxVolatility: 20 } };
+
+  it("includes both ends of a range", () => {
+    expect(checkLimits(screen, values)).toBe("passes");
+    expect(checkLimits(screen, { ...values, beta: 0.99 })).toBe("fails");
+    expect(checkLimits(screen, { ...values, beta: 1.01 })).toBe("fails");
+  });
+
+  it("reports a missing value only when no limit is broken", () => {
+    expect(checkLimits(screen, { ...values, beta: null })).toBe("missing");
+    expect(checkLimits(screen, { ...values, beta: null, volatility: 30 })).toBe("fails");
+    expect(checkLimits(screen, { ...values, marketCapCr: null })).toBe("passes");
+  });
 });

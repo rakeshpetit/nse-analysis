@@ -150,6 +150,10 @@ _Avoid_: market, index (alone)
 How much a Security's daily returns move with the Benchmark's daily returns over a Lookback Window. 1 means in step, below 1 means less.
 _Avoid_: correlation, market risk
 
+**Distance from 52-week High**:
+How far below its highest Adjusted price of the last year a Security's Adjusted close is, as a percentage of that high. 0 means it closed at the high, and 25 means a quarter below it.
+_Avoid_: close ÷ 52-week high, share of 52-week high, drawdown
+
 **Median Turnover**:
 A Security's median daily traded value in rupees over a Lookback Window. This is the liquidity filter.
 _Avoid_: volume (that means shares), liquidity (alone)

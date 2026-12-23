@@ -1,6 +1,6 @@
 import pg from "pg";
 import { RANGE_MONTHS, type Range } from "./ranges";
-import type { RankingFactor, Screen } from "./screens";
+import { checkLimits, type RankingFactor, type Screen } from "./screens";
 
 /**
  * Every query the web app makes lives in this module (ADR 0004). It reads the pipeline's
@@ -162,6 +162,10 @@ export interface ScreenedSecurity {
   averagedSharpeReturn: number | null;
   /** Circuit Hits over 1y. */
   circuitHits: number | null;
+  /** Median Turnover 1y in ₹ crore. */
+  medianTurnoverCr: number | null;
+  /** Distance from 52-week High, in percent. */
+  below52wHigh: number | null;
 }
 
 export interface ScreenResult {
@@ -171,11 +175,8 @@ export interface ScreenResult {
   tradeDate: string | null;
   /** Every passing Security, in rank order. */
   securities: ScreenedSecurity[];
-  /**
-   * Symbols, sorted, of Securities that pass every other filter but have no Beta or Market Cap
-   * for a Screen that limits it.
-   */
-  symbolsMissingBetaOrMarketCap: string[];
+  /** Symbols, sorted, of Securities that break no limit but have no value for one. */
+  symbolsMissingValue: string[];
 }
 
 const RANKING_COLUMNS: Record<RankingFactor, string> = {
@@ -198,7 +199,7 @@ export async function screenResult(db: Db, screen: Screen, date?: string): Promi
   if (date !== undefined && !tradingDays.includes(date)) return null;
   const tradeDate = date ?? tradingDays[0];
   if (tradeDate === undefined) {
-    return { tradingDays, tradeDate: null, securities: [], symbolsMissingBetaOrMarketCap: [] };
+    return { tradingDays, tradeDate: null, securities: [], symbolsMissingValue: [] };
   }
 
   const rankBy = `f.${RANKING_COLUMNS[screen.rankBy]}`;
@@ -216,7 +217,9 @@ export async function screenResult(db: Db, screen: Screen, date?: string): Promi
             f.ma_200 AS ma200,
             f.close::float8 AS close,
             f.averaged_sharpe_return AS "averagedSharpeReturn",
-            f.circuit_hits_1y AS "circuitHits"
+            f.circuit_hits_1y AS "circuitHits",
+            (f.median_turnover_1y / 10000000)::float8 AS "medianTurnoverCr",
+            ((f.high_52w - f.close::float8) * 100 / NULLIF(f.high_52w, 0))::float8 AS "below52wHigh"
      FROM adjusted.screen_factor f
      JOIN core.daily_bar b ON b.security_id = f.security_id AND b.trade_date = f.trade_date
      LEFT JOIN LATERAL (
@@ -229,36 +232,21 @@ export async function screenResult(db: Db, screen: Screen, date?: string): Promi
      WHERE f.trade_date = $1 AND ${rankBy} IS NOT NULL
        AND f.in_universe
        AND f.series = ANY($2)
-       AND f.median_turnover_1y >= $3
-       AND ($4::float8 IS NULL OR f.absolute_return_1y >= $4)
-       AND (NOT $5 OR f.close > f.ma_200)
-       AND ($6::float8 IS NULL OR f.close >= $6 * f.high_52w)
-       AND ($7::float8 IS NULL OR f.circuit_hits_1y <= $7)
-       AND ($8::float8 IS NULL OR f.beta_1y IS NULL OR f.beta_1y <= $8)
-       AND ($9::numeric IS NULL OR i.issue_size IS NULL OR i.issue_size * b.close >= $9 * 10000000)
+       AND (NOT $3 OR f.close > f.ma_200)
      ORDER BY ${rankBy} ${order}, COALESCE(s.symbol, f.symbol)`,
-    [
-      tradeDate,
-      screen.series,
-      screen.minMedianTurnover,
-      screen.minAbsoluteReturn ?? null,
-      screen.aboveMa200 ?? false,
-      screen.minShareOf52wHigh ?? null,
-      screen.maxCircuitHits ?? null,
-      screen.maxBeta ?? null,
-      screen.minMarketCapCr ?? null,
-    ],
+    [tradeDate, screen.series, screen.aboveMa200 ?? false],
   );
 
-  const isMissingLimitedValue = (r: (typeof rows)[number]) =>
-    (screen.maxBeta !== undefined && r.beta === null) ||
-    (screen.minMarketCapCr !== undefined && r.marketCapCr === null);
+  const checked = rows.map((security) => ({ security, outcome: checkLimits(screen, security) }));
 
   return {
     tradingDays,
     tradeDate,
-    securities: rows.filter((r) => !isMissingLimitedValue(r)).map((r, i) => ({ rank: i + 1, ...r })),
-    symbolsMissingBetaOrMarketCap: rows.filter(isMissingLimitedValue).map((r) => r.symbol).sort(),
+    securities: checked.filter((c) => c.outcome === "passes").map((c, i) => ({ rank: i + 1, ...c.security })),
+    symbolsMissingValue: checked
+      .filter((c) => c.outcome === "missing")
+      .map((c) => c.security.symbol)
+      .sort(),
   };
 }
 

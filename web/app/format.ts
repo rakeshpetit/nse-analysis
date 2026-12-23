@@ -6,6 +6,11 @@ export function formatCrore(value: number): string {
   return `${crore.format(value)} Cr`;
 }
 
+/** Median Turnover in ₹ crore, to two decimals since the smallest are about 1. */
+export function formatTurnover(value: number): string {
+  return `${price.format(value)} Cr`;
+}
+
 /** A price in rupees with two decimals and Indian digit grouping, e.g. `1,234.50`. */
 export function formatPrice(value: number): string {
   return price.format(value);

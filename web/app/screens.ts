@@ -1,20 +1,32 @@
 /** The Factors a Screen can rank by. */
 export type RankingFactor = "sharpeReturn" | "averagedSharpeReturn" | "volatility" | "beta";
 
+/** The values a Screen Result can be limited by, with their form labels. */
+const FILTER_LABELS = {
+  marketCapCr: "Market Cap (₹ Cr)",
+  absoluteReturn: "Absolute Return 1y (%)",
+  averagedSharpeReturn: "Averaged Sharpe Return",
+  sharpeReturn: "Sharpe Return 1y",
+  beta: "Beta",
+  volatility: "Volatility 1y (%)",
+  positiveDays: "Positive Days 1y (%)",
+  circuitHits: "Circuit Hits 1y",
+  medianTurnoverCr: "Median Turnover 1y (₹ Cr)",
+  below52wHigh: "Distance from 52-week High (%)",
+};
+
+export type FilteredValue = keyof typeof FILTER_LABELS;
+
+/** A limit's URL parameter (ADR 0006), e.g. `maxBeta`. */
+export type LimitParam = `${"min" | "max"}${Capitalize<FilteredValue>}`;
+
 export interface Screen {
   slug: string;
   name: string;
   series: string[];
-  /** Median Turnover 1y, in rupees. */
-  minMedianTurnover: number;
-  /** Absolute Return 1y, in percent. */
-  minAbsoluteReturn?: number;
   aboveMa200?: boolean;
-  minShareOf52wHigh?: number;
-  maxCircuitHits?: number;
-  /** Beta 1y. */
-  maxBeta?: number;
-  minMarketCapCr?: number;
+  /** Inclusive, in the units of the filter labels. */
+  limits: Partial<Record<LimitParam, number>>;
   rankBy: RankingFactor;
   direction: "highestFirst" | "lowestFirst";
 }
@@ -23,10 +35,8 @@ export const SHARPE_MOMENTUM: Screen = {
   slug: "sharpe-momentum",
   name: "Sharpe Based Momentum",
   series: ["EQ", "BE"],
-  minMedianTurnover: 10_000_000,
-  minAbsoluteReturn: 6.5,
   aboveMa200: true,
-  minShareOf52wHigh: 0.75,
+  limits: { minMedianTurnoverCr: 1, minAbsoluteReturn: 6.5, maxBelow52wHigh: 25 },
   rankBy: "sharpeReturn",
   direction: "highestFirst",
 };
@@ -35,7 +45,7 @@ export const AVERAGED_SHARPE_MOMENTUM: Screen = {
   ...SHARPE_MOMENTUM,
   slug: "averaged-sharpe-momentum",
   name: "Averaged Sharpe Momentum",
-  maxCircuitHits: 20,
+  limits: { ...SHARPE_MOMENTUM.limits, maxCircuitHits: 20 },
   rankBy: "averagedSharpeReturn",
 };
 
@@ -43,7 +53,7 @@ export const LOW_VOLATILITY: Screen = {
   slug: "low-volatility",
   name: "Low Volatility",
   series: ["EQ", "BE"],
-  minMedianTurnover: 10_000_000,
+  limits: { minMedianTurnoverCr: 1 },
   rankBy: "volatility",
   direction: "lowestFirst",
 };
@@ -52,8 +62,8 @@ export const LOW_BETA: Screen = {
   slug: "low-beta",
   name: "Low Beta",
   series: ["EQ"],
-  minMedianTurnover: 10_000_000,
   aboveMa200: true,
+  limits: { minMedianTurnoverCr: 1 },
   rankBy: "beta",
   direction: "lowestFirst",
 };
@@ -63,8 +73,8 @@ export const MODERATE_BETA_MOMENTUM: Screen = {
   slug: "moderate-beta-momentum",
   name: "Moderate Beta Momentum",
   series: ["EQ"],
-  maxBeta: 1.25,
-  minMarketCapCr: 900,
+  limits: { ...AVERAGED_SHARPE_MOMENTUM.limits, maxBeta: 1.25, minMarketCapCr: 900 },
+  rankBy: "averagedSharpeReturn",
 };
 
 export const SCREENS: Screen[] = [
@@ -83,66 +93,86 @@ export function parseShownCount(show: string | null): number | undefined {
   return SCREEN_SHOWN_COUNTS.find((count) => String(count) === show);
 }
 
-/**
- * The thresholds a page can change, by URL parameter (ADR 0006), with their form labels. Each is
- * in the same unit as on `Screen`.
- */
-const THRESHOLD_LABELS = {
-  minMedianTurnover: "Min Median Turnover 1y (₹)",
-  minAbsoluteReturn: "Min Absolute Return 1y (%)",
-  minShareOf52wHigh: "Min close ÷ 52-week high",
-  maxCircuitHits: "Max Circuit Hits 1y",
-  maxBeta: "Max Beta",
-  minMarketCapCr: "Min Market Cap (₹ Cr)",
-} satisfies Partial<Record<keyof Screen, string>>;
-
-type ThresholdParam = keyof typeof THRESHOLD_LABELS;
-
-export const THRESHOLD_PARAMS = Object.keys(THRESHOLD_LABELS) as ThresholdParam[];
-
-export interface Threshold {
-  param: ThresholdParam;
-  label: string;
-  value: number;
+export interface Limit {
+  param: LimitParam;
+  value: number | undefined;
 }
 
-export function thresholdsOf(screen: Screen): Threshold[] {
-  return THRESHOLD_PARAMS.flatMap((param) => {
-    const value = screen[param];
-    return value === undefined ? [] : [{ param, label: THRESHOLD_LABELS[param], value }];
+export interface Filter {
+  key: FilteredValue;
+  label: string;
+  min: Limit;
+  max: Limit;
+}
+
+export function showsAveragedSharpe(screen: Screen): boolean {
+  return screen.rankBy === "averagedSharpeReturn";
+}
+
+/** Every filter a Screen's page offers, whether or not the Screen limits it. */
+export function filtersOf(screen: Screen): Filter[] {
+  const keys = (Object.keys(FILTER_LABELS) as FilteredValue[]).filter(
+    (key) => key !== "averagedSharpeReturn" || showsAveragedSharpe(screen),
+  );
+  return keys.map((key) => {
+    const limit = (bound: "min" | "max"): Limit => {
+      const param = `${bound}${key[0]!.toUpperCase()}${key.slice(1)}` as LimitParam;
+      return { param, value: screen.limits[param] };
+    };
+    return { key, label: FILTER_LABELS[key], min: limit("min"), max: limit("max") };
   });
+}
+
+/** `missing` is a Security that breaks no limit but has no value for one. */
+export function checkLimits(screen: Screen, values: Record<FilteredValue, number | null>): "passes" | "fails" | "missing" {
+  let outcome: "passes" | "missing" = "passes";
+  for (const { key, min, max } of filtersOf(screen)) {
+    if (min.value === undefined && max.value === undefined) continue;
+    const value = values[key];
+    if (value === null) outcome = "missing";
+    else if (value < (min.value ?? -Infinity) || value > (max.value ?? Infinity)) return "fails";
+  }
+  return outcome;
 }
 
 const DECIMAL_NUMBER = /^-?(\d+|\d*\.\d+)(e[+-]?\d+)?$/i;
 
-function parseThreshold(text: string): number | undefined {
+function parseLimit(text: string): number | undefined {
   if (!DECIMAL_NUMBER.test(text)) return undefined;
   const value = Number(text);
-  // Far larger values overflow in Postgres once multiplied.
-  return Math.abs(value) <= Number.MAX_SAFE_INTEGER ? value : undefined;
+  return Number.isFinite(value) ? value : undefined;
 }
 
 export interface AdjustedScreen {
   screen: Screen;
   isChanged: boolean;
-  /** Parameters repeating the Screen's own value, which its URL leaves out. */
-  ownValueParams: ThresholdParam[];
+  /** Parameters repeating what the Screen already does, which its URL leaves out. */
+  redundantParams: LimitParam[];
 }
 
-/** A Screen with the thresholds in the URL; undefined when one of them isn't a number. */
-export function applyThresholdParams(screen: Screen, searchParams: URLSearchParams): AdjustedScreen | undefined {
-  const adjusted: AdjustedScreen = { screen: { ...screen }, isChanged: false, ownValueParams: [] };
-  for (const { param, value: ownValue } of thresholdsOf(screen)) {
+/**
+ * A Screen with the limits in the URL, where an empty one removes the Screen's own; undefined
+ * when one of them isn't a number.
+ */
+export function applyLimitParams(screen: Screen, searchParams: URLSearchParams): AdjustedScreen | undefined {
+  const limits = { ...screen.limits };
+  const redundantParams: LimitParam[] = [];
+  let isChanged = false;
+  for (const { param, value: ownValue } of filtersOf(screen).flatMap((f) => [f.min, f.max])) {
     const text = searchParams.get(param);
     if (text === null) continue;
-    const value = parseThreshold(text);
-    if (value === undefined) return undefined;
-    if (value === ownValue) {
-      adjusted.ownValueParams.push(param);
-    } else {
-      adjusted.screen[param] = value;
-      adjusted.isChanged = true;
+    let value: number | undefined;
+    if (text !== "") {
+      value = parseLimit(text);
+      if (value === undefined) return undefined;
     }
+    if (value === ownValue) {
+      redundantParams.push(param);
+      continue;
+    }
+    if (value === undefined) delete limits[param];
+    else limits[param] = value;
+    isChanged = true;
   }
-  return adjusted;
+  return { screen: { ...screen, limits }, isChanged, redundantParams };
 }

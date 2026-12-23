@@ -1,16 +1,17 @@
 import { data, Form, Link, redirect } from "react-router";
 import { getDb, screenResult } from "../data.server";
-import { formatCrore, formatDay, formatPercent, formatPositiveDays, formatPrice, formatRatio } from "../format";
+import { formatCrore, formatDay, formatPercent, formatPositiveDays, formatPrice, formatRatio, formatTurnover } from "../format";
 import {
-  applyThresholdParams,
+  applyLimitParams,
+  filtersOf,
   parseShownCount,
   SCREEN_SHOWN_COUNTS,
   SCREENS,
-  THRESHOLD_PARAMS,
-  thresholdsOf,
+  showsAveragedSharpe,
 } from "../screens";
 import type { Route } from "./+types/screen";
-import styles from "./table.module.css";
+import styles from "./screen.module.css";
+import tableStyles from "./table.module.css";
 
 export async function loader({ params, request }: Route.LoaderArgs) {
   const screen = SCREENS.find((s) => s.slug === params.slug);
@@ -20,12 +21,12 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   const shownCount = parseShownCount(searchParams.get("show"));
   if (shownCount === undefined) throw data(null, { status: 404, statusText: "Not Found" });
 
-  const adjusted = applyThresholdParams(screen, searchParams);
+  const adjusted = applyLimitParams(screen, searchParams);
   if (!adjusted) throw data(null, { status: 404, statusText: "Not Found" });
   const path = `/screens/${screen.slug}`;
-  // The form submits every threshold, changed or not.
-  if (adjusted.ownValueParams.length > 0) {
-    for (const param of adjusted.ownValueParams) searchParams.delete(param);
+  // The form submits every limit, changed or not.
+  if (adjusted.redundantParams.length > 0) {
+    for (const param of adjusted.redundantParams) searchParams.delete(param);
     throw redirect(`${path}?${searchParams}`);
   }
 
@@ -33,19 +34,23 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   const result = await screenResult(getDb(), adjusted.screen, date);
   if (!result) throw data(null, { status: 404, statusText: "Not Found" });
 
-  for (const param of THRESHOLD_PARAMS) searchParams.delete(param);
+  const filters = filtersOf(adjusted.screen);
+  for (const { min, max } of filters) {
+    searchParams.delete(min.param);
+    searchParams.delete(max.param);
+  }
 
   return {
     name: screen.name,
-    thresholds: thresholdsOf(adjusted.screen),
+    filters,
     resetTo: adjusted.isChanged ? `${path}?${searchParams}` : null,
-    showsAveragedColumns: screen.rankBy === "averagedSharpeReturn",
+    showsAveragedColumn: showsAveragedSharpe(screen),
     tradingDays: result.tradingDays,
     tradeDate: result.tradeDate,
     shownCount,
     passingCount: result.securities.length,
     securities: result.securities.slice(0, shownCount),
-    symbolsMissingBetaOrMarketCap: result.symbolsMissingBetaOrMarketCap,
+    symbolsMissingValue: result.symbolsMissingValue,
   };
 }
 
@@ -54,8 +59,10 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export default function ScreenPage({ loaderData }: Route.ComponentProps) {
-  const { name, showsAveragedColumns, tradingDays, tradeDate, shownCount, passingCount, securities } = loaderData;
-  const { symbolsMissingBetaOrMarketCap, thresholds, resetTo } = loaderData;
+  const { name, showsAveragedColumn, tradingDays, tradeDate, shownCount, passingCount, securities } = loaderData;
+  const { symbolsMissingValue, filters, resetTo } = loaderData;
+  const limitedCount = filters.filter((f) => f.min.value !== undefined || f.max.value !== undefined).length;
+  const reset = resetTo !== null && <Link to={resetTo}>Reset to the fixed Screen</Link>;
 
   return (
     <main className="page wide">
@@ -76,95 +83,126 @@ export default function ScreenPage({ loaderData }: Route.ComponentProps) {
           </h1>
           <Form
             method="get"
+            className={styles.layout}
             onChange={(e) => {
-              // requestSubmit, unlike useSubmit, holds back an empty or non-numeric threshold.
+              // requestSubmit, unlike useSubmit, holds back a non-numeric limit.
               if (e.target instanceof HTMLSelectElement) e.currentTarget.requestSubmit();
             }}
           >
-            <label>
-              Trading Day{" "}
-              {/* Keyed so that back and forward navigation resets the choice shown. */}
-              <select key={tradeDate} name="date" defaultValue={tradeDate}>
-                {tradingDays.map((day) => (
-                  <option key={day} value={day}>
-                    {formatDay(day)}
-                  </option>
-                ))}
-              </select>
-            </label>{" "}
-            <label>
-              Show{" "}
-              <select key={shownCount} name="show" defaultValue={shownCount}>
-                {SCREEN_SHOWN_COUNTS.map((count) => (
-                  <option key={count} value={count}>
-                    {count}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className={styles.thresholds}>
-              {thresholds.map(({ param, label, value }) => (
-                <label key={param}>
-                  {label} <input key={value} type="number" step="any" required name={param} defaultValue={value} />
-                </label>
+            <details className={styles.filters}>
+              <summary>Filters ({limitedCount})</summary>
+              {filters.map(({ key, label, min, max }) => (
+                <fieldset key={key}>
+                  <legend>{label}</legend>
+                  {[min, max].map(({ param, value }, i) => (
+                    <input
+                      // Keyed so that a reset or back navigation replaces what was typed.
+                      key={`${param}:${value}`}
+                      type="number"
+                      step="any"
+                      name={param}
+                      aria-label={`${i === 0 ? "Min" : "Max"} ${label}`}
+                      placeholder={i === 0 ? "Min" : "Max"}
+                      defaultValue={value}
+                    />
+                  ))}
+                </fieldset>
               ))}
-              <button type="submit">Apply</button>
+              <div className={styles.actions}>
+                <button type="submit">Apply</button>
+                {reset}
+              </div>
+            </details>
+            <div className={styles.controls}>
+              <label>
+                Trading Day{" "}
+                {/* Keyed so that back and forward navigation resets the choice shown. */}
+                <select key={tradeDate} name="date" defaultValue={tradeDate}>
+                  {tradingDays.map((day) => (
+                    <option key={day} value={day}>
+                      {formatDay(day)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Show{" "}
+                <select key={shownCount} name="show" defaultValue={shownCount}>
+                  {SCREEN_SHOWN_COUNTS.map((count) => (
+                    <option key={count} value={count}>
+                      {count}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className={styles.results}>
+              {resetTo !== null && (
+                <p>
+                  Filters differ from {name}’s own. {reset}
+                </p>
+              )}
+              {symbolsMissingValue.length > 0 && (
+                <p>Left out for having no value to filter on: {symbolsMissingValue.join(", ")}</p>
+              )}
+              <div className={tableStyles.scroll}>
+                <table className={tableStyles.table}>
+                  <thead>
+                    <tr>
+                      <th className={tableStyles.num}>#</th>
+                      <th>Symbol</th>
+                      <th>Name</th>
+                      <th>Series</th>
+                      <th className={tableStyles.num}>Market Cap</th>
+                      <th className={tableStyles.num}>Absolute Return 1y</th>
+                      {showsAveragedColumn && <th className={tableStyles.num}>Averaged Sharpe Return</th>}
+                      <th className={tableStyles.num}>Sharpe Return 1y</th>
+                      <th className={tableStyles.num}>Beta</th>
+                      <th className={tableStyles.num}>Volatility 1y</th>
+                      <th className={tableStyles.num}>Positive Days 1y</th>
+                      <th className={tableStyles.num}>Circuit Hits 1y</th>
+                      <th className={tableStyles.num}>Median Turnover 1y</th>
+                      <th className={tableStyles.num}>Distance from 52-week High</th>
+                      <th className={tableStyles.num}>MA 200</th>
+                      <th className={tableStyles.num}>Close</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {securities.map((s) => (
+                      <tr key={s.symbol} className={tableStyles.row}>
+                        <td className={tableStyles.num}>{s.rank}</td>
+                        <td>
+                          <Link to={`/companies/${encodeURIComponent(s.symbol)}`} className={tableStyles.link}>
+                            {s.symbol}
+                          </Link>
+                        </td>
+                        <td>{s.name}</td>
+                        <td>{s.series}</td>
+                        <td className={tableStyles.num}>{s.marketCapCr === null ? "–" : formatCrore(s.marketCapCr)}</td>
+                        <td className={tableStyles.num}>{formatPercent(s.absoluteReturn)}</td>
+                        {showsAveragedColumn && (
+                          <td className={tableStyles.num}>{formatRatio(s.averagedSharpeReturn)}</td>
+                        )}
+                        <td className={tableStyles.num}>{formatRatio(s.sharpeReturn)}</td>
+                        <td className={tableStyles.num}>{formatRatio(s.beta)}</td>
+                        <td className={tableStyles.num}>{formatPercent(s.volatility)}</td>
+                        <td className={tableStyles.num}>{formatPositiveDays(s.positiveDays)}</td>
+                        <td className={tableStyles.num}>{s.circuitHits ?? "–"}</td>
+                        <td className={tableStyles.num}>
+                          {s.medianTurnoverCr === null ? "–" : formatTurnover(s.medianTurnoverCr)}
+                        </td>
+                        <td className={tableStyles.num}>
+                          {s.below52wHigh === null ? "–" : formatPercent(s.below52wHigh)}
+                        </td>
+                        <td className={tableStyles.num}>{s.ma200 === null ? "–" : formatPrice(s.ma200)}</td>
+                        <td className={tableStyles.num}>{formatPrice(s.close)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </Form>
-          {resetTo !== null && (
-            <p>
-              Thresholds differ from {name}’s own. <Link to={resetTo}>Reset to the fixed Screen</Link>
-            </p>
-          )}
-          {symbolsMissingBetaOrMarketCap.length > 0 && (
-            <p>Left out because Beta or Market Cap is missing: {symbolsMissingBetaOrMarketCap.join(", ")}</p>
-          )}
-          <div className={styles.scroll}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th className={styles.num}>#</th>
-                  <th>Symbol</th>
-                  <th>Name</th>
-                  <th>Series</th>
-                  <th className={styles.num}>Market Cap</th>
-                  <th className={styles.num}>Absolute Return 1y</th>
-                  {showsAveragedColumns && <th className={styles.num}>Averaged Sharpe Return</th>}
-                  <th className={styles.num}>Sharpe Return 1y</th>
-                  <th className={styles.num}>Beta</th>
-                  <th className={styles.num}>Volatility 1y</th>
-                  <th className={styles.num}>Positive Days 1y</th>
-                  <th className={styles.num}>MA 200</th>
-                  <th className={styles.num}>Close</th>
-                  {showsAveragedColumns && <th className={styles.num}>Circuit Hits 1y</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {securities.map((s) => (
-                  <tr key={s.symbol} className={styles.row}>
-                    <td className={styles.num}>{s.rank}</td>
-                    <td>
-                      <Link to={`/companies/${encodeURIComponent(s.symbol)}`} className={styles.link}>
-                        {s.symbol}
-                      </Link>
-                    </td>
-                    <td>{s.name}</td>
-                    <td>{s.series}</td>
-                    <td className={styles.num}>{s.marketCapCr === null ? "–" : formatCrore(s.marketCapCr)}</td>
-                    <td className={styles.num}>{formatPercent(s.absoluteReturn)}</td>
-                    {showsAveragedColumns && <td className={styles.num}>{formatRatio(s.averagedSharpeReturn)}</td>}
-                    <td className={styles.num}>{formatRatio(s.sharpeReturn)}</td>
-                    <td className={styles.num}>{formatRatio(s.beta)}</td>
-                    <td className={styles.num}>{formatPercent(s.volatility)}</td>
-                    <td className={styles.num}>{formatPositiveDays(s.positiveDays)}</td>
-                    <td className={styles.num}>{s.ma200 === null ? "–" : formatPrice(s.ma200)}</td>
-                    <td className={styles.num}>{formatPrice(s.close)}</td>
-                    {showsAveragedColumns && <td className={styles.num}>{s.circuitHits ?? "–"}</td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         </>
       )}
     </main>
