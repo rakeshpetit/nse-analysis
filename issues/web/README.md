@@ -17,3 +17,4 @@ Issues for the front-end in `web/`. Conventions are in [../README.md](../README.
 | 0033 | [Moderate Beta Momentum screen](0033-moderate-beta-momentum.md) | AFK  | 0029       |
 | 0034 | [Do the new filters help, and does Positive Days need a cutoff?](0034-choose-positive-days-cutoff.md) | HITL | 0031, 0032, 0033 |
 | 0035 | [Fine-tune a Screen's filters from its page](0035-custom-filters.md) | AFK  | 0033       |
+| 0038 | [Show 30, 50 or 100 Securities of a Screen Result](0038-show-more-of-a-screen-result.md) | AFK  | –          |
