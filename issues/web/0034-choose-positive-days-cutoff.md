@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: HITL
 blocked_by: ["0031", "0032", "0033"]
 ---
@@ -23,7 +23,7 @@ Scripts and output stay in the scratchpad. Only the summary goes in this issue.
 
 ## Result
 
-**Waiting for the user's decision on the cutoff (or none).** Run on 2026-12-23, data to that day.
+**Decided on 2026-12-23: no cutoff.** Positive Days 1y stays information only. Run on 2026-12-23, data to that day.
 
 ### Method
 
@@ -142,8 +142,8 @@ From the whole result, with the number from the top 30 in brackets.
 ## Acceptance criteria
 
 - [x] Both questions are answered in this issue, with the numbers and limits behind them
-- [ ] The user has decided on a cutoff, or on none
-- [ ] If there is a cutoff, a follow-up issue adds it to Moderate Beta Momentum
+- [x] The user has decided on a cutoff, or on none
+- [x] If there is a cutoff, a follow-up issue adds it to Moderate Beta Momentum (none needed)
 
 ## Blocked by
 
