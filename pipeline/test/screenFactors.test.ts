@@ -185,7 +185,7 @@ beforeAll(async () => {
      FROM unnest($1::date[], $2::text[]) WITH ORDINALITY AS r(day, close, n)`,
     [DAYS.filter((d) => d !== NO_BENCHMARK_DAY), DAYS.flatMap((d, i) => (d === NO_BENCHMARK_DAY ? [] : [String(BENCHMARK[i])]))],
   );
-  await build(t.db, { startDate: START_DATE, referenceDir });
+  await build(t.db, { startDate: START_DATE, referenceDir, factorStartDate: "2025-10-01" });
 });
 afterAll(async () => {
   await t.drop();
@@ -244,7 +244,7 @@ const SIX_MONTH_START = "2026-04-03";
 const THREE_MONTH_START = "2026-07-03";
 
 describe("build: Factors", () => {
-  it("has a row for every Trading Day from 1 Oct 2025 to the latest, and none before", async () => {
+  it("has a row for every Trading Day from the Factor start date to the latest, and none before", async () => {
     const days = DAYS.filter((d) => d >= "2025-10-01").length;
 
     expect(await firstAndLast()).toEqual({ first: "2025-10-01", last: "2026-10-09", days });

@@ -24,14 +24,10 @@ dismiss_break,break:TAKE:2025-06-23,,,,Trading resumed after 151 days; check sym
 dismiss_break,break:ADANIENT:2024-11-21,,,,Genuine price move
 dismiss_break,break:ADANIGREEN:2024-11-29,,,,Genuine price move
 dismiss_break,break:AXISILVER:2026-01-30,,,,Genuine price move
-dismiss_break,break:AXISILVER:2026-02-02,,,,Genuine price move
 dismiss_break,break:CYIENT:2025-01-24,,,,Genuine price move
 dismiss_break,break:DELPHIFX:2024-11-18,,,,Genuine price move
 dismiss_break,break:DIL:2024-11-27,,,,Genuine price move
 dismiss_break,break:EIMCOELECO:2025-04-15,,,,Genuine price move
-dismiss_break,break:ESILVER:2026-02-02,,,,Genuine price move
-dismiss_break,break:GROWWSLVR:2026-02-02,,,,Genuine price move
-dismiss_break,break:HDFCSILVER:2026-02-02,,,,Genuine price move
 dismiss_break,break:IEX:2025-07-24,,,,Genuine price move
 dismiss_break,break:INDUSINDBK:2025-03-11,,,,Genuine price move
 dismiss_break,break:KAMOPAINTS:2024-09-30,,,,Genuine price move
@@ -39,7 +35,6 @@ dismiss_break,break:KAYNES:2026-05-14,,,,Genuine price move
 dismiss_break,break:KEI:2025-02-27,,,,Genuine price move
 dismiss_break,break:MCLOUD:2025-11-26,,,,Genuine price move
 dismiss_break,break:MEDICO:2025-02-27,,,,Genuine price move
-dismiss_break,break:MOSILVER:2026-02-02,,,,Genuine price move
 dismiss_break,break:MUFTI:2025-08-01,,,,Genuine price move
 dismiss_break,break:NECLIFE:2025-07-08,,,,Genuine price move
 dismiss_break,break:ONELIFECAP:2025-02-18,,,,Genuine price move
@@ -49,23 +44,11 @@ dismiss_break,break:RESPONIND:2025-04-07,,,,Genuine price move
 dismiss_break,break:SBGLP:2025-02-17,,,,Genuine price move
 dismiss_break,break:SBGLP:2025-02-18,,,,Genuine price move
 dismiss_break,break:SBISILVER:2026-01-30,,,,Genuine price move
-dismiss_break,break:SBISILVER:2026-02-02,,,,Genuine price move
 dismiss_break,break:SIKKO:2025-02-13,,,,Genuine price move
-dismiss_break,break:SILVER:2026-02-02,,,,Genuine price move
-dismiss_break,break:SILVER1:2026-02-02,,,,Genuine price move
 dismiss_break,break:SILVER1:2026-03-23,,,,Genuine price move
-dismiss_break,break:SILVER360:2026-02-02,,,,Genuine price move
-dismiss_break,break:SILVERADD:2026-02-02,,,,Genuine price move
-dismiss_break,break:SILVERAG:2026-02-02,,,,Genuine price move
-dismiss_break,break:SILVERBEES:2026-02-02,,,,Genuine price move
-dismiss_break,break:SILVERBETA:2026-02-02,,,,Genuine price move
-dismiss_break,break:SILVERBND:2026-02-02,,,,Genuine price move
-dismiss_break,break:SILVERCASE:2026-02-02,,,,Genuine price move
 dismiss_break,break:SILVERIETF:2026-01-30,,,,Genuine price move
-dismiss_break,break:SILVERIETF:2026-02-02,,,,Genuine price move
 dismiss_break,break:SPCENET:2025-01-03,,,,Genuine price move
 dismiss_break,break:SPCENET:2025-01-06,,,,Genuine price move
-dismiss_break,break:TATSILV:2026-02-02,,,,Genuine price move
 dismiss_break,break:ZIMLAB:2025-08-04,,,,Genuine price move
 confirm_demerger,demerger:ABFRL:2025-05-22,,,,accept estimate 2.7444 (prev close / ex-date open)
 confirm_demerger,demerger:ALLCARGO:2025-11-12,,,,accept estimate 3.1953 (prev close / ex-date open)
@@ -89,7 +72,6 @@ confirm_demerger,demerger:TMPV:2025-10-14,,,,accept estimate 1.6519 (prev close 
 confirm_demerger,demerger:TRIVENI:2026-07-22,,,,accept estimate 1.6261 (prev close / ex-date open)
 confirm_demerger,demerger:VEDL:2026-04-30,,,,accept estimate 2.6722 (prev close / ex-date open)
 confirm_demerger,demerger:VERANDA:2026-10-06,,,,accept estimate; -87% drop
-dismiss_break,break:BIOFILCHEM:2026-02-02,,,,"Genuine move, no listed action"
 dismiss_break,break:BSLNIFTY:2025-03-04,,,,"Bad opening print, close flat"
 add_action,break:CCAVENUE:2026-10-19,,,1/10,"Missing 1:10 consolidation: price x10, volume /30 after a week gap"
 dismiss_break,break:EGOLD:2025-12-31,,,,"Bad opening print, close flat"
@@ -99,10 +81,8 @@ dismiss_break,break:MANBA:2024-12-26,,,,"Bad opening print, close flat"
 dismiss_break,break:MANUFGBEES:2026-04-01,,,,"Bad opening print, close flat"
 dismiss_break,break:MASKINVEST:2024-10-28,,,,"Genuine move, no listed action"
 dismiss_break,break:POLICYBZR:2026-09-24,,,,"Genuine move, no listed action"
-dismiss_break,break:SERVOTECH:2026-02-02,,,,"Genuine move, no listed action"
 dismiss_break,break:SETCO:2026-06-02,,,,Rs 13 interim dividend on a Rs 28.62 stock
 dismiss_break,break:TATAGOLD:2025-12-23,,,,"Bad opening print, close flat"
-dismiss_break,break:UFBL:2026-02-02,,,,"Genuine move, no listed action"
 dismiss_break,break:WANBURY:2025-01-27,,,,Resumed after 25 day gap
 confirm_demerger,demerger:ITC:2025-01-06,,,,accept estimate 1.0571; ITC Hotels demerger; drop persists
 confirm_demerger,demerger:DBREALTY:2025-07-18,,,,accept estimate 1.1533; drop persists
@@ -117,3 +97,377 @@ reject_action,,DALMIASUG,2025-10-31,,Estimated factor ~1.00x: treat as a normal 
 reject_action,,NARMADA,2024-09-13,,Rights TERP factor ~1.59 overshoots real drop; replaced by observed factor
 add_action,,NARMADA,2024-09-13,1.27,Observed prev close 24.08 / open 18.95
 dismiss_break,break:APLAPOLLO:2026-11-23,,,,Real price move
+reject_rename,rename:ALOKTEXT:ALOKINDS:2020-02-19,,,,Shares cancelled or relisted at another price
+symbol_renamed,rename:SUBEX:SUBEXLTD:2020-11-05,,,,Price carries on; ISIN of the same company
+symbol_renamed,rename:ORTINLABSS:ORTINLAB:2021-03-30,,,,Price carries on; ISIN of the same company
+reject_rename,rename:PROSEED:PROINDIA:2021-05-20,,,,Shares cancelled or relisted at another price
+symbol_renamed,rename:ABMINTLTD:ABMINTLLTD:2021-09-13,,,,Price carries on; ISIN of the same company
+reject_rename,rename:3IINFOTECH:3IINFOLTD:2021-10-22,,,,Shares cancelled or relisted at another price
+reject_rename,rename:SELMCL:SELMC:2021-10-28,,,,Shares cancelled or relisted at another price
+reject_rename,rename:MIC:MICEL:2021-12-20,,,,Shares cancelled or relisted at another price
+symbol_renamed,rename:PHILIPCARB:PCBL:2022-01-13,,,,Price carries on; ISIN of the same company
+symbol_renamed,rename:BURGERKING:RBA:2022-02-17,,,,Price carries on; ISIN of the same company
+symbol_renamed,rename:PDSMFL:PDSL:2022-02-17,,,,Price carries on; ISIN of the same company
+symbol_renamed,rename:INTEGRA:ESSENTIA:2022-03-07,,,,Price carries on; ISIN of the same company
+symbol_renamed,rename:SHRIRAMEPC:SEPC:2022-03-09,,,,Price carries on; ISIN of the same company
+symbol_renamed,rename:WABCOINDIA:ZFCVINDIA:2022-04-01,,,,Price carries on; ISIN of the same company
+symbol_renamed,rename:DALALSTCOM:KEEPLEARN:2022-04-11,,,,Price carries on; ISIN of the same company
+symbol_renamed,rename:SUPPETRO:SPLPETRO:2022-05-24,,,,Price carries on; ISIN of the same company
+symbol_renamed,rename:RUCHI:PATANJALI:2022-07-13,,,,Price carries on; ISIN of the same company
+reject_rename,rename:BARTRONICS:ASMS:2023-02-09,,,,Shares cancelled or relisted at another price
+reject_rename,rename:ANDHRACEMT:ACL:2023-05-10,,,,Shares cancelled or relisted at another price
+reject_rename,rename:SICAL:SICALLOG:2023-10-12,,,,Shares cancelled or relisted at another price
+reject_rename,rename:TANTIACONS:TCLCONS:2023-10-16,,,,Shares cancelled or relisted at another price
+reject_rename,rename:SABTN:SABTNL:2024-04-02,,,,Shares cancelled or relisted at another price
+reject_rename,rename:VICEROY:VHLTD:2024-04-03,,,,Shares cancelled or relisted at another price
+reject_rename,rename:UJAAS:UEL:2024-04-16,,,,Shares cancelled or relisted at another price
+reject_rename,rename:RNAVAL:SWANDEF:2025-01-21,,,,Shares cancelled or relisted at another price
+reject_rename,rename:HEXAWARE:HEXT:2025-02-19,,,,Shares cancelled or relisted at another price
+reject_rename,rename:CURATECH:CURAA:2025-03-24,,,,Shares cancelled or relisted at another price
+reject_rename,rename:DHFL:PIRAMALFIN:2025-11-07,,,,Shares cancelled or relisted at another price
+dismiss_break,break:YESBANK:2019-10-03,,,,Moved during the day from a normal open
+confirm_demerger,demerger:ABREL:2019-10-11,,,,Estimate accepted: close 882.20 on 2019-10-10 ÷ open 390.00 on 2019-10-11
+dismiss_break,break:BHEL:2019-10-18,,,,Moved during the day from a normal open
+dismiss_break,break:IDEA:2019-10-24,,,,Moved during the day from a normal open
+dismiss_break,break:YESBANK:2019-10-31,,,,Moved during the day from a normal open
+dismiss_break,break:DISHTV:2019-11-01,,,,Moved during the day from a normal open
+dismiss_break,break:ICICILIQ:2019-11-13,,,,Odd opening price; closed +0%
+dismiss_break,break:IDEA:2019-11-14,,,,Moved during the day from a normal open
+dismiss_break,break:IDEA:2019-11-15,,,,Moved during the day from a normal open
+dismiss_break,break:GLENMARK:2019-11-18,,,,Moved during the day from a normal open
+dismiss_break,break:IDEA:2019-11-18,,,,Moved during the day from a normal open
+dismiss_break,break:IDEA:2019-11-19,,,,Moved during the day from a normal open
+dismiss_break,break:IBULHSGFIN:2019-11-28,,,,Moved during the day from a normal open
+confirm_demerger,demerger:THOMASCOOK:2019-12-05,,,,Estimate accepted: close 149.50 on 2019-12-04 ÷ open 69.90 on 2019-12-05
+add_action,break:BANKBEES:2019-12-19,,,10,Unit split 10:1 missing from NSE list (prev close / close = 10.0)
+add_action,break:GOLDBEES:2019-12-19,,,100,Unit split 100:1 missing from NSE list (prev close / close = 100.1)
+add_action,break:HNGSNGBEES:2019-12-19,,,10,Unit split 10:1 missing from NSE list (prev close / close = 8.8)
+add_action,break:NETFNV20:2019-12-19,,,10,Unit split 10:1 missing from NSE list (prev close / close = 9.7)
+add_action,break:NIFTYBEES:2019-12-19,,,10,Unit split 10:1 missing from NSE list (prev close / close = 9.9)
+add_action,break:PSUBNKBEES:2019-12-19,,,10,Unit split 10:1 missing from NSE list (prev close / close = 10.0)
+confirm_demerger,demerger:ABB:2019-12-20,,,,Estimate accepted: close 1476.00 on 2019-12-19 ÷ open 1324.00 on 2019-12-20
+confirm_demerger,demerger:KESORAMIND:2019-12-24,,,,Estimate accepted: close 57.65 on 2019-12-23 ÷ open 53.50 on 2019-12-24
+confirm_demerger,demerger:JINDALPOLY:2019-12-30,,,,Estimate accepted: close 234.85 on 2019-12-27 ÷ open 219.80 on 2019-12-30
+dismiss_break,break:IDEA:2020-01-17,,,,Moved during the day from a normal open
+dismiss_break,break:IDEA:2020-01-21,,,,Moved during the day from a normal open
+confirm_demerger,demerger:SUVEN:2020-01-21,,,,Estimate accepted: close 301.45 on 2020-01-20 ÷ open 15.20 on 2020-01-21
+dismiss_break,break:MANXT50:2020-02-03,,,,Odd opening price; closed +0%
+confirm_demerger,demerger:ARCHIDPLY:2020-02-13,,,,Estimate accepted: close 31.05 on 2020-02-12 ÷ open 23.75 on 2020-02-13
+dismiss_break,break:IDEA:2020-02-14,,,,Moved during the day from a normal open
+dismiss_break,break:AUROPHARMA:2020-02-19,,,,Moved during the day from a normal open
+dismiss_break,break:IDEA:2020-02-19,,,,Moved during the day from a normal open
+confirm_demerger,demerger:TATACHEM:2020-03-04,,,,Estimate accepted: close 724.45 on 2020-03-03 ÷ open 315.00 on 2020-03-04
+dismiss_break,break:YESBANK:2020-03-05,,,,COVID crash or recovery
+confirm_demerger,demerger:BORORENEW:2020-03-06,,,,Estimate accepted: close 188.80 on 2020-03-05 ÷ open 47.50 on 2020-03-06
+dismiss_break,break:YESBANK:2020-03-06,,,,COVID crash or recovery
+dismiss_break,break:IDEA:2020-03-09,,,,COVID crash or recovery
+dismiss_break,break:SHRENIK:2020-03-09,,,,COVID crash or recovery
+dismiss_break,break:YESBANK:2020-03-09,,,,COVID crash or recovery
+dismiss_break,break:YESBANK:2020-03-11,,,,COVID crash or recovery
+dismiss_break,break:ABSLNN50ET:2020-03-12,,,,COVID crash or recovery
+dismiss_break,break:ADANIPOWER:2020-03-12,,,,COVID crash or recovery
+dismiss_break,break:GLENMARK:2020-03-12,,,,COVID crash or recovery
+dismiss_break,break:MOTHERSUMI:2020-03-12,,,,COVID crash or recovery
+dismiss_break,break:ABSLNN50ET:2020-03-13,,,,COVID crash or recovery
+dismiss_break,break:IDEA:2020-03-13,,,,COVID crash or recovery
+dismiss_break,break:LICNETFSEN:2020-03-13,,,,Odd opening price; closed -9%
+dismiss_break,break:NETFMID150:2020-03-13,,,,Odd opening price; closed +1%
+dismiss_break,break:RBLBANK:2020-03-16,,,,COVID crash or recovery
+dismiss_break,break:WEIZMANIND:2020-03-16,,,,Large dividend: Interim Dividend - Rs 10 Per Share
+dismiss_break,break:YESBANK:2020-03-16,,,,COVID crash or recovery
+dismiss_break,break:KOTAKNIFTY:2020-03-17,,,,Odd opening price; closed -1%
+dismiss_break,break:YESBANK:2020-03-17,,,,COVID crash or recovery
+dismiss_break,break:BANCOINDIA:2020-03-18,,,,Large dividend: Interim Dividend - Rs 20 Per Share
+dismiss_break,break:IDEA:2020-03-18,,,,COVID crash or recovery
+dismiss_break,break:INDUSINDBK:2020-03-18,,,,COVID crash or recovery
+dismiss_break,break:INFRATEL:2020-03-18,,,,COVID crash or recovery
+dismiss_break,break:ZEEL:2020-03-18,,,,COVID crash or recovery
+dismiss_break,break:ASHOKLEY:2020-03-19,,,,COVID crash or recovery
+dismiss_break,break:IBULHSGFIN:2020-03-19,,,,COVID crash or recovery
+dismiss_break,break:AXISBANK:2020-03-23,,,,COVID crash or recovery
+dismiss_break,break:BAJAJFINSV:2020-03-23,,,,COVID crash or recovery
+dismiss_break,break:BAJFINANCE:2020-03-23,,,,COVID crash or recovery
+dismiss_break,break:BANDHANBNK:2020-03-23,,,,COVID crash or recovery
+dismiss_break,break:BRIGADE:2020-03-23,,,,COVID crash or recovery
+dismiss_break,break:CANBK:2020-03-23,,,,COVID crash or recovery
+dismiss_break,break:CHOLAFIN:2020-03-23,,,,COVID crash or recovery
+dismiss_break,break:EQUITAS:2020-03-23,,,,COVID crash or recovery
+dismiss_break,break:FEDERALBNK:2020-03-23,,,,COVID crash or recovery
+dismiss_break,break:ICICI500:2020-03-23,,,,Odd opening price; closed -3%
+dismiss_break,break:ICICIMCAP:2020-03-23,,,,COVID crash or recovery
+dismiss_break,break:ICICINV20:2020-03-23,,,,COVID crash or recovery
+dismiss_break,break:ICICIPRULI:2020-03-23,,,,COVID crash or recovery
+dismiss_break,break:INDUSINDBK:2020-03-23,,,,COVID crash or recovery
+dismiss_break,break:M&MFIN:2020-03-23,,,,COVID crash or recovery
+dismiss_break,break:MFSL:2020-03-23,,,,COVID crash or recovery
+dismiss_break,break:MOLDTKPAC:2020-03-23,,,,COVID crash or recovery
+dismiss_break,break:NIITTECH:2020-03-23,,,,COVID crash or recovery
+dismiss_break,break:SHARIABEES:2020-03-23,,,,Odd opening price; closed -2%
+dismiss_break,break:SRTRANSFIN:2020-03-23,,,,COVID crash or recovery
+dismiss_break,break:UJJIVAN:2020-03-23,,,,COVID crash or recovery
+dismiss_break,break:VBL:2020-03-23,,,,COVID crash or recovery
+dismiss_break,break:ABSLBANETF:2020-03-24,,,,Odd opening price; closed -18%
+dismiss_break,break:GENESYS:2020-03-24,,,,COVID crash or recovery
+dismiss_break,break:ICICINV20:2020-03-24,,,,Odd opening price; closed +16%
+dismiss_break,break:ICICIPRULI:2020-03-25,,,,COVID crash or recovery
+dismiss_break,break:MANAPPURAM:2020-03-25,,,,COVID crash or recovery
+dismiss_break,break:NIITTECH:2020-03-25,,,,COVID crash or recovery
+dismiss_break,break:ASHOKLEY:2020-03-26,,,,COVID crash or recovery
+dismiss_break,break:BANDHANBNK:2020-03-26,,,,COVID crash or recovery
+dismiss_break,break:INDUSINDBK:2020-03-26,,,,COVID crash or recovery
+dismiss_break,break:MFSL:2020-03-26,,,,COVID crash or recovery
+confirm_demerger,demerger:SHARDAMOTR:2020-03-26,,,,Estimate accepted: close 604.25 on 2020-03-25 ÷ open 600.00 on 2020-03-26
+dismiss_break,break:EBANK:2020-03-27,,,,Trading resumed after a gap since 2020-02-13
+dismiss_break,break:ICICINXT50:2020-03-30,,,,Odd opening price; closed +6%
+dismiss_break,break:NIFTYEES:2020-03-30,,,,Trading resumed after a gap since 2020-03-09
+dismiss_break,break:ICICINXT50:2020-03-31,,,,Odd opening price; closed -0%
+dismiss_break,break:INDUSINDBK:2020-04-07,,,,COVID crash or recovery
+dismiss_break,break:IVZINNIFTY:2020-04-07,,,,Odd opening price; closed +8%
+dismiss_break,break:JINDALSTEL:2020-04-07,,,,COVID crash or recovery
+dismiss_break,break:MAN50ETF:2020-04-07,,,,Odd opening price; closed +8%
+dismiss_break,break:GLENMARK:2020-04-13,,,,COVID crash or recovery
+dismiss_break,break:IDEA:2020-04-13,,,,COVID crash or recovery
+dismiss_break,break:ABSLNN50ET:2020-04-15,,,,Odd opening price; closed +2%
+dismiss_break,break:ABSLNN50ET:2020-04-16,,,,Odd opening price; closed +6%
+dismiss_break,break:EQUITAS:2020-04-17,,,,COVID crash or recovery
+dismiss_break,break:EBIXFOREX:2020-04-21,,,,Trading resumed after a gap since 2020-02-26
+dismiss_break,break:GARDENSILK:2020-04-21,,,,Trading resumed after a gap since 2020-02-26
+dismiss_break,break:HDFCNIFETF:2020-05-05,,,,Odd opening price; closed -1%
+dismiss_break,break:SETF10GILT:2020-05-08,,,,Odd opening price; closed +2%
+dismiss_break,break:BHEL:2020-05-13,,,,Moved during the day from a normal open
+dismiss_break,break:PSUBNKBEES:2020-05-18,,,,Odd opening price; closed -6%
+dismiss_break,break:NIFTYEES:2020-05-27,,,,Odd opening price; closed -3%
+dismiss_break,break:UTISXN50:2020-06-01,,,,Odd opening price; closed +12%
+dismiss_break,break:IDEA:2020-06-05,,,,Moved during the day from a normal open
+dismiss_break,break:HDFCNIFETF:2020-06-16,,,,Odd opening price; closed +0%
+dismiss_break,break:UTINIFTETF:2020-06-16,,,,Odd opening price; closed +1%
+dismiss_break,break:IBULHSGFIN:2020-06-19,,,,Moved during the day from a normal open
+dismiss_break,break:GLENMARK:2020-06-22,,,,Moved during the day from a normal open
+dismiss_break,break:CLNINDIA:2020-07-16,,,,Large dividend: Special Dividend - Rs 140 Per Share
+add_action,break:AXISGOLD:2020-07-23,,,100,Unit split 100:1 missing from NSE list (prev close / close = 83.4)
+add_action,break:AXISNIFTY:2020-07-23,,,10,Unit split 10:1 missing from NSE list (prev close / close = 8.3)
+dismiss_break,break:AXISNIFTY:2020-07-23,,,,Thin trading after the unit split
+confirm_demerger,demerger:PRIVISCL:2020-08-21,,,,Estimate accepted: close 684.80 on 2020-08-20 ÷ open 527.00 on 2020-08-21
+dismiss_break,break:ADANIENT:2020-08-25,,,,Moved during the day from a normal open
+dismiss_break,break:IDEA:2020-09-03,,,,Moved during the day from a normal open
+dismiss_break,break:NIFTYEES:2020-09-17,,,,Odd opening price; closed -0%
+confirm_demerger,demerger:PANACEABIO:2020-09-21,,,,Estimate accepted: close 207.10 on 2020-09-18 ÷ open 190.00 on 2020-09-21
+confirm_demerger,demerger:MANINDS:2020-09-24,,,,Estimate accepted: close 65.85 on 2020-09-23 ÷ open 58.00 on 2020-09-24
+dismiss_break,break:ICICINIFTY:2020-09-25,,,,Odd opening price; closed +2%
+confirm_demerger,demerger:ANANTRAJ:2020-10-06,,,,Estimate accepted: close 36.25 on 2020-10-05 ÷ open 19.40 on 2020-10-06
+dismiss_break,break:VEDL:2020-10-12,,,,Moved during the day from a normal open
+dismiss_break,break:ABSLBANETF:2020-10-28,,,,Odd opening price; closed -2%
+dismiss_break,break:SANGINITA:2020-11-05,,,,Moved during the day from a normal open
+confirm_demerger,demerger:DEEPENR:2020-11-10,,,,Estimate accepted: close 69.55 on 2020-11-09 ÷ open 44.95 on 2020-11-10
+dismiss_break,break:NCPSESDL24:2020-11-26,,,,Odd opening price; closed +0%
+dismiss_break,break:VIJIFIN:2020-12-07,,,,Moved during the day from a normal open
+confirm_demerger,demerger:CCAVENUE:2020-12-10,,,,Estimate accepted: close 88.85 on 2020-12-09 ÷ open 88.00 on 2020-12-10
+dismiss_break,break:VARDMNPOLY:2020-12-16,,,,Moved during the day from a normal open
+dismiss_break,break:VARDMNPOLY:2020-12-17,,,,Limit move; no action found
+dismiss_break,break:MAJESCO:2020-12-23,,,,Large dividend: Interim Dividend - Rs 974 Per Share
+dismiss_break,break:HDFCNIFETF:2020-12-31,,,,Odd opening price; closed +0%
+dismiss_break,break:LICNFNHGP:2021-01-07,,,,Odd opening price; closed +1%
+dismiss_break,break:POKARNA:2021-02-01,,,,Trading resumed after a gap since 2020-12-24
+dismiss_break,break:THEINVEST:2021-02-01,,,,Trading resumed after a gap since 2020-12-24
+confirm_demerger,demerger:JUBLPHARMA:2021-02-04,,,,Estimate accepted: close 1025.60 on 2021-02-03 ÷ open 890.00 on 2021-02-04
+add_action,break:HDFCMFGETF:2021-02-17,,,100,Unit split 100:1 missing from NSE list (prev close / close = 101.5)
+add_action,break:HDFCNIFETF:2021-02-17,,,10,Unit split 10:1 missing from NSE list (prev close / close = 10.0)
+add_action,break:HDFCSENETF:2021-02-17,,,10,Unit split 10:1 missing from NSE list (prev close / close = 10.1)
+reject_action,,PATINTLOG,2021-02-17,,Replaced by the row below: NSE gives no price; issued at face value
+add_action,,PATINTLOG,2021-02-17,11618/8729,Rights 27:47 at Rs 10: TERP factor on the close of 31.40 on 2021-02-16
+add_action,break:UTIBANKETF:2021-02-17,,,10,Unit split 10:1 missing from NSE list (prev close / close = 9.4)
+add_action,break:UTISXN50:2021-02-17,,,10,Unit split 10:1 missing from NSE list (prev close / close = 8.3)
+dismiss_break,break:UTISXN50:2021-02-17,,,,Thin trading after the unit split
+dismiss_break,break:VARDMNPOLY:2021-02-17,,,,Moved during the day from a normal open
+dismiss_break,break:WANBURY:2021-03-02,,,,Trading resumed after a gap since 2020-12-24
+add_action,break:GOLDSHARE:2021-03-25,,,100,Unit split 100:1 missing from NSE list (prev close / close = 99.9)
+add_action,break:UTINEXT50:2021-03-25,,,10,Unit split 10:1 missing from NSE list (prev close / close = 9.4)
+confirm_demerger,demerger:GFLLIMITED:2021-03-26,,,,Estimate accepted: close 108.35 on 2021-03-25 ÷ open 85.00 on 2021-03-26
+dismiss_break,break:COFFEEDAY:2021-04-26,,,,Trading resumed after a gap since 2019-12-24
+dismiss_break,break:GLOBALVECT:2021-05-10,,,,Trading resumed after a gap since 2020-12-24
+dismiss_break,break:GODREJCP:2021-05-12,,,,Moved during the day from a normal open
+reject_action,,MEGH,2021-05-18,,Symbol stopped trading on the ex-date: nothing to adjust
+dismiss_break,break:UTISXN50:2021-05-19,,,,Odd opening price; closed +4%
+add_action,break:MON100:2021-06-17,,,10,Unit split 10:1 missing from NSE list (prev close / close = 10.1)
+dismiss_break,break:NETFPHARMA:2021-07-09,,,,Odd opening price; closed +1%
+reject_action,,SIGMAADV,2021-07-12,,Replaced by the row below: NSE gives no price; issued at face value
+add_action,,SIGMAADV,2021-07-12,1635/1381,Rights 2:3 at Rs 10: TERP factor on the close of 16.35 on 2021-07-09
+add_action,break:KOTAKGOLD:2021-07-22,,,10,Unit split 10:1 missing from NSE list (prev close / close = 10.0)
+add_action,break:DTIL:2021-08-05,,,3/2,"Bonus 1:2, which NSE lists under DVL by mistake"
+reject_action,no-jump:DVL:2021-08-05,,,,"Bonus 1:2 is DTIL's, listed under DVL by mistake"
+add_action,break:ABMINTLLTD:2021-09-13,,,4/5,Capital reduction: one share in five cancelled while suspended
+dismiss_break,break:ZEEL:2021-09-14,,,,Moved during the day from a normal open
+dismiss_break,break:IDEA:2021-09-16,,,,Moved during the day from a normal open
+dismiss_break,break:ZEEL:2021-09-22,,,,Moved during the day from a normal open
+dismiss_break,break:TATAMOTORS:2021-10-13,,,,Moved during the day from a normal open
+dismiss_break,break:VISHWARAJ:2021-10-21,,,,Moved during the day from a normal open
+add_action,break:ICICI500:2021-10-28,,,10,Unit split 10:1 missing from NSE list (prev close / close = 10.1)
+reject_action,,PATINTLOG,2021-10-28,,Replaced by the row below: NSE gives no price; issued at face value
+add_action,,PATINTLOG,2021-10-28,140668/86111,Rights 613:399 at Rs 10: TERP factor on the close of 27.80 on 2021-10-27
+dismiss_break,break:VARDHACRLC:2021-10-28,,,,Large dividend: Interim Dividend - Rs 25 Per Share
+dismiss_break,break:SUPREMEINF:2021-11-02,,,,Trading resumed after a gap since 2020-03-26
+dismiss_break,break:HEALTHY:2021-11-04,,,,Odd opening price; closed +0%
+dismiss_break,break:LICNFNHGP:2021-11-10,,,,Odd opening price; closed -0%
+dismiss_break,break:MANXT50:2021-11-22,,,,Odd opening price; closed -2%
+dismiss_break,break:ICICICONSU:2021-11-24,,,,Odd opening price; closed -1%
+add_action,break:ABSLBANETF:2021-11-25,,,10,Unit split 10:1 missing from NSE list (prev close / close = 10.0)
+add_action,break:ABSLNN50ET:2021-11-25,,,10,Unit split 10:1 missing from NSE list (prev close / close = 9.9)
+add_action,break:BSLGOLDETF:2021-11-25,,,100,Unit split 100:1 missing from NSE list (prev close / close = 99.6)
+add_action,break:BSLNIFTY:2021-11-25,,,10,Unit split 10:1 missing from NSE list (prev close / close = 9.9)
+add_action,break:BSLSENETFG:2021-11-25,,,10,Unit split 10:1 missing from NSE list (prev close / close = 9.9)
+add_action,break:QGOLDHALF:2021-12-16,,,50,Unit split 50:1 missing from NSE list (prev close / close = 49.4)
+add_action,break:SETFGOLD:2022-01-06,,,100,Unit split 100:1 missing from NSE list (prev close / close = 100.6)
+confirm_demerger,demerger:GMRAIRPORT:2022-01-11,,,,Estimate accepted: close 48.45 on 2022-01-10 ÷ open 43.75 on 2022-01-11
+dismiss_break,break:IDEA:2022-01-11,,,,Moved during the day from a normal open
+confirm_demerger,demerger:MOTHERSON:2022-01-14,,,,Estimate accepted: close 234.80 on 2022-01-13 ÷ open 194.95 on 2022-01-14
+dismiss_break,break:ROLTA:2022-01-24,,,,Trading resumed after a gap since 2021-10-22
+dismiss_break,break:NETFMID150:2022-01-25,,,,Odd opening price; closed +0%
+dismiss_break,break:NETFMID150:2022-02-09,,,,Odd opening price; closed +1%
+dismiss_break,break:ABSLNN50ET:2022-02-14,,,,Odd opening price; closed -3%
+dismiss_break,break:NETFMID150:2022-02-18,,,,Odd opening price; closed -0%
+dismiss_break,break:ABSLNN50ET:2022-02-21,,,,Odd opening price; closed -1%
+confirm_demerger,demerger:ARSHIYA:2022-03-03,,,,Estimate accepted: close 38.40 on 2022-03-02 ÷ open 31.95 on 2022-03-03
+dismiss_break,break:PAEL:2022-03-11,,,,Trading resumed after a gap since 2020-12-24
+dismiss_break,break:ABSLBANETF:2022-03-21,,,,Odd opening price; closed -1%
+dismiss_break,break:AXISHCETF:2022-03-21,,,,Odd opening price; closed +0%
+dismiss_break,break:SEYAIND:2022-03-21,,,,Trading resumed after a gap since 2022-01-21
+dismiss_break,break:ABSLBANETF:2022-03-25,,,,Odd opening price; closed -0%
+dismiss_break,break:QNIFTY:2022-04-06,,,,Odd opening price; closed -1%
+dismiss_break,break:QNIFTY:2022-04-26,,,,Odd opening price; closed +1%
+dismiss_break,break:IBULHSGFIN:2022-05-11,,,,Moved during the day from a normal open
+confirm_demerger,demerger:DHAMPURSUG:2022-05-13,,,,Estimate accepted: close 360.20 on 2022-05-12 ÷ open 319.00 on 2022-05-13
+confirm_demerger,demerger:TIPSMUSIC:2022-05-19,,,,Estimate accepted: close 1808.15 on 2022-05-18 ÷ open 1549.95 on 2022-05-19
+dismiss_break,break:PHARMABEES:2022-06-02,,,,Odd opening price; closed +0%
+dismiss_break,break:RBLBANK:2022-06-13,,,,Moved during the day from a normal open
+dismiss_break,break:SIKKO:2022-06-15,,,,Moved during the day from a normal open
+dismiss_break,break:MITTAL:2022-07-08,,,,Odd opening price; closed +20%
+add_action,break:MOLOWVOL:2022-08-11,,,5,Unit split 5:1 missing from NSE list (prev close / close = 5.0)
+add_action,break:MOMOMENTUM:2022-08-11,,,5,Unit split 5:1 missing from NSE list (prev close / close = 5.0)
+dismiss_break,break:GVKPIL:2022-08-12,,,,Trading resumed after a gap since 2020-11-27
+add_action,break:ICICIMOM30:2022-08-12,,,10,Unit split 10:1 missing from NSE list (prev close / close = 9.9)
+confirm_demerger,demerger:PEL:2022-08-30,,,,Estimate accepted: close 1926.50 on 2022-08-29 ÷ open 1055.05 on 2022-08-30
+confirm_demerger,demerger:IBULLSLTD:2022-09-01,,,,Estimate accepted: close 55.50 on 2022-08-30 ÷ open 49.00 on 2022-09-01
+add_action,break:ICICIBANKN:2022-09-01,,,10,Unit split 10:1 missing from NSE list (prev close / close = 10.1)
+add_action,break:ICICITECH:2022-09-01,,,10,Unit split 10:1 missing from NSE list (prev close / close = 10.2)
+dismiss_break,break:KOTAKMNC:2022-09-02,,,,Odd opening price; closed +0%
+confirm_demerger,demerger:KAMDHENU:2022-09-06,,,,Estimate accepted: close 272.00 on 2022-09-05 ÷ open 138.55 on 2022-09-06
+confirm_demerger,demerger:BEML:2022-09-08,,,,Estimate accepted: close 1838.95 on 2022-09-07 ÷ open 1464.00 on 2022-09-08
+dismiss_break,break:ITBEES:2022-09-19,,,,Odd opening price; closed +0%
+dismiss_break,break:MAM150ETF:2022-09-19,,,,Odd opening price; closed +0%
+confirm_demerger,demerger:AHLEAST:2022-10-06,,,7007/5550,"Previous close / open = 1.89, of which the bonus 1:2 the same day is 1.5"
+confirm_demerger,demerger:AARTIIND:2022-10-19,,,,Estimate accepted: close 744.90 on 2022-10-18 ÷ open 650.10 on 2022-10-19
+dismiss_break,break:KOTAKLOVOL:2022-10-24,,,,Odd opening price; closed -2%
+confirm_demerger,demerger:NMDC:2022-10-27,,,,Estimate accepted: close 130.75 on 2022-10-25 ÷ open 92.25 on 2022-10-27
+reject_action,,TFL,2022-11-04,,Replaced by the row below: NSE gives no price; issued at face value
+add_action,,TFL,2022-11-04,486/443,Rights 1:1 at Rs 10: TERP factor on the close of 12.15 on 2022-11-03
+dismiss_break,break:KOTAKCONS:2022-11-11,,,,Odd opening price; closed +1%
+dismiss_break,break:EASEMYTRIP:2022-11-21,,,,Moved during the day from a normal open
+confirm_demerger,demerger:NDLVENTURE:2022-11-22,,,,Estimate accepted: close 436.75 on 2022-11-21 ÷ open 65.65 on 2022-11-22
+dismiss_break,break:TIL:2022-12-26,,,,Trading resumed after a gap since 2022-10-24
+dismiss_break,break:KOTAKSILVE:2022-12-29,,,,Moved during the day from a normal open
+reject_action,,HERITGFOOD,2023-01-20,,Replaced by the row below: another company with the same text has another face value
+add_action,,HERITGFOOD,2023-01-20,1406/713,Rights 1:1 at Rs 5: TERP factor on the close of 351.50 on 2023-01-19
+dismiss_break,break:ADANIENT:2023-02-01,,,,Moved during the day from a normal open
+dismiss_break,break:ADANIENT:2023-02-02,,,,Moved during the day from a normal open
+dismiss_break,break:IDEA:2023-02-06,,,,Moved during the day from a normal open
+dismiss_break,break:ADANIENT:2023-02-08,,,,Moved during the day from a normal open
+dismiss_break,break:TVTODAY:2023-02-13,,,,Large dividend: Special Interim Dividend - Rs 67 Per Share
+dismiss_break,break:VCL:2023-02-15,,,,Limit move; no action found
+confirm_demerger,demerger:MIRZAINT:2023-03-29,,,,Estimate accepted: close 252.85 on 2023-03-28 ÷ open 33.00 on 2023-03-29
+confirm_demerger,demerger:SCI:2023-03-31,,,,Estimate accepted: close 120.65 on 2023-03-29 ÷ open 93.60 on 2023-03-31
+dismiss_break,break:MANV30F:2023-04-03,,,,Odd opening price; closed +8%
+confirm_demerger,demerger:GHCL:2023-04-06,,,,Estimate accepted: close 543.25 on 2023-04-05 ÷ open 510.00 on 2023-04-06
+confirm_demerger,demerger:ALLCARGO:2023-04-18,,,,Estimate accepted: close 345.85 on 2023-04-17 ÷ open 260.20 on 2023-04-18
+confirm_demerger,demerger:EDELWEISS:2023-06-02,,,,Estimate accepted: close 66.50 on 2023-06-01 ÷ open 35.00 on 2023-06-02
+confirm_demerger,demerger:NIITLTD:2023-06-08,,,,Estimate accepted: close 405.40 on 2023-06-07 ÷ open 92.15 on 2023-06-08
+confirm_demerger,demerger:VAKRANGEE:2023-06-15,,,,Estimate accepted: close 17.70 on 2023-06-14 ÷ open 15.45 on 2023-06-15
+dismiss_break,break:DELTACORP:2023-07-12,,,,Moved during the day from a normal open
+dismiss_break,break:ANMOL:2023-07-18,,,,Limit move; no action found
+confirm_demerger,demerger:RELIANCE:2023-07-20,,,,Estimate accepted: close 2841.85 on 2023-07-19 ÷ open 2580.00 on 2023-07-20
+confirm_demerger,demerger:SAREGAMA:2023-07-27,,,,Estimate accepted: close 423.95 on 2023-07-26 ÷ open 397.00 on 2023-07-27
+confirm_demerger,demerger:TVSHLTD:2023-08-24,,,,Estimate accepted: close 5876.30 on 2023-08-23 ÷ open 4855.00 on 2023-08-24
+confirm_demerger,demerger:JHS:2023-09-11,,,,Estimate accepted: close 26.15 on 2023-09-08 ÷ open 24.75 on 2023-09-11
+confirm_demerger,demerger:BAJAJELEC:2023-09-14,,,,Estimate accepted: close 1155.95 on 2023-09-13 ÷ open 1025.00 on 2023-09-14
+add_action,break:UTINIFTETF:2023-09-25,,,10,Unit split 10:1 missing from NSE list (prev close / close = 10.0)
+dismiss_break,break:WINSOME:2023-09-26,,,,Trading resumed after a gap since 2019-11-22
+dismiss_break,break:ASMS:2023-10-16,,,,Trading resumed after a gap since 2023-03-31
+add_action,break:HDFCLOWVOL:2023-10-20,,,10,Unit split 10:1 missing from NSE list (prev close / close = 10.1)
+add_action,break:HDFCMID150:2023-10-20,,,10,Unit split 10:1 missing from NSE list (prev close / close = 10.1)
+add_action,break:HDFCMOMENT:2023-10-20,,,10,Unit split 10:1 missing from NSE list (prev close / close = 10.2)
+add_action,break:HDFCNEXT50:2023-10-20,,,10,Unit split 10:1 missing from NSE list (prev close / close = 10.1)
+add_action,break:HDFCNIF100:2023-10-20,,,10,Unit split 10:1 missing from NSE list (prev close / close = 10.0)
+dismiss_break,break:TALBROAUTO:2023-10-27,,,,Moved during the day from a normal open
+confirm_demerger,demerger:BOROLTD:2023-12-05,,,,Estimate accepted: close 445.55 on 2023-12-04 ÷ open 364.00 on 2023-12-05
+dismiss_break,break:IDEA:2023-12-29,,,,Moved during the day from a normal open
+dismiss_break,break:POLYCAB:2024-01-11,,,,Moved during the day from a normal open
+dismiss_break,break:OFSS:2024-01-18,,,,Moved during the day from a normal open
+dismiss_break,break:ZEEL:2024-01-23,,,,Moved during the day from a normal open
+add_action,break:HDFCNIFBAN:2024-02-02,,,10,Unit split 10:1 missing from NSE list (prev close / close = 10.0)
+add_action,break:HDFCNIFIT:2024-02-02,,,10,Unit split 10:1 missing from NSE list (prev close / close = 9.8)
+add_action,break:HDFCPVTBAN:2024-02-02,,,10,Unit split 10:1 missing from NSE list (prev close / close = 10.1)
+add_action,break:HDFCSENSEX:2024-02-02,,,10,Unit split 10:1 missing from NSE list (prev close / close = 10.0)
+add_action,break:KAUSHALYA:2024-02-06,,,1/100,Consolidation 100:1 (face value Rs 10 to Rs 1000) missing from the NSE list
+dismiss_break,break:FORCEMOT:2024-02-14,,,,Trading resumed after a gap since 2023-10-25
+add_action,break:AUTOIETF:2024-03-01,,,10,Unit split 10:1 missing from NSE list (prev close / close = 9.8)
+add_action,break:LOWVOLIETF:2024-03-01,,,10,Unit split 10:1 missing from NSE list (prev close / close = 9.9)
+add_action,break:NV20IETF:2024-03-01,,,10,Unit split 10:1 missing from NSE list (prev close / close = 9.8)
+add_action,break:PVTBANIETF:2024-03-01,,,10,Unit split 10:1 missing from NSE list (prev close / close = 9.8)
+dismiss_break,break:CGCL:2024-03-05,,,,Moved during the day from a normal open
+reject_action,no-jump:TIL:2024-03-22,,,,Rights after months without trading: the last close is too old to price them
+dismiss_break,break:BESTAGRO:2024-04-10,,,,Trading resumed after a gap since 2023-07-26
+confirm_demerger,demerger:MHLXMIRU:2024-04-19,,,,Estimate accepted: close 318.50 on 2024-04-18 ÷ open 220.00 on 2024-04-19
+dismiss_break,break:ASTERDM:2024-04-23,,,,Large dividend: Special Dividend - Rs 118 Per Share
+dismiss_break,break:UDAICEMENT:2024-04-23,,,,Trading resumed after a gap since 2023-10-25
+dismiss_break,break:HNGSNGBEES:2024-04-29,,,,Odd opening price; closed -1%
+confirm_demerger,demerger:SEMAC:2024-05-03,,,,Estimate accepted: close 3423.35 on 2024-05-02 ÷ open 2330.00 on 2024-05-03
+add_action,break:ALPL30IETF:2024-05-10,,,10,Unit split 10:1 missing from NSE list (prev close / close = 9.9)
+add_action,break:FMCGIETF:2024-05-10,,,10,Unit split 10:1 missing from NSE list (prev close / close = 9.9)
+add_action,break:MIDCAPIETF:2024-05-10,,,10,Unit split 10:1 missing from NSE list (prev close / close = 9.9)
+add_action,break:MIDSELIETF:2024-05-10,,,10,Unit split 10:1 missing from NSE list (prev close / close = 9.9)
+dismiss_break,break:MIDSELIETF:2024-05-10,,,,Odd opening price; closed +1%
+add_action,break:NIF100IETF:2024-05-10,,,10,Unit split 10:1 missing from NSE list (prev close / close = 9.9)
+add_action,break:QUAL30IETF:2024-05-10,,,10,Unit split 10:1 missing from NSE list (prev close / close = 9.9)
+reject_action,,UEL,2024-05-22,,"Price tripled with the same number of shares, so no factor for a demerger"
+dismiss_break,break:UEL:2024-05-27,,,,Price discovery after the scheme; same number of shares
+dismiss_break,break:ADANIPORTS:2024-06-04,,,,Moved during the day from a normal open
+dismiss_break,break:BHEL:2024-06-04,,,,Moved during the day from a normal open
+dismiss_break,break:PFC:2024-06-04,,,,Moved during the day from a normal open
+dismiss_break,break:RECLTD:2024-06-04,,,,Moved during the day from a normal open
+dismiss_break,break:SAIL:2024-06-04,,,,Moved during the day from a normal open
+confirm_demerger,demerger:SANOFI:2024-06-13,,,,Estimate accepted: close 10072.65 on 2024-06-12 ÷ open 6300.00 on 2024-06-13
+confirm_demerger,demerger:OCCL:2024-07-01,,,,Estimate accepted: close 809.80 on 2024-06-28 ÷ open 199.00 on 2024-07-01
+confirm_demerger,demerger:RAYMOND:2024-07-11,,,,Estimate accepted: close 3156.10 on 2024-07-10 ÷ open 1906.00 on 2024-07-11
+reject_action,,GATECH,2024-07-16,,Replaced by the row below: another company with the same text has another face value
+add_action,,GATECH,2024-07-16,138/119,Rights 1:1 at Rs 1: TERP factor on the close of 1.38 on 2024-07-15
+reject_action,,GATECHDVR,2024-07-16,,Replaced by the row below: another company with the same text has another face value
+add_action,,GATECHDVR,2024-07-16,646/423,Rights 1:1 at Rs 1: TERP factor on the close of 3.23 on 2024-07-15
+confirm_demerger,demerger:AJMERA:2024-08-02,,,,Estimate accepted: close 741.35 on 2024-08-01 ÷ open 684.00 on 2024-08-02
+reject_action,,VINNY,2024-08-14,,Replaced by the row below: another company with the same text has another face value
+add_action,,VINNY,2024-08-14,966/683,Rights 1:1 at Rs 2: TERP factor on the close of 4.83 on 2024-08-13
+dismiss_break,break:VINNY:2024-08-14,,,,Limit move; no action found
+dismiss_break,break:INVENTURE:2024-08-30,,,,Moved during the day from a normal open
+add_action,break:SHEKHAWATI:2024-09-10,,,1/10,Consolidation 10:1 missing from NSE list: 344.7m shares became 34.47m and the ISIN changed
+add_action,,GRAUWEIL,2024-04-10,2,Bonus 1:1 while not traded on NSE
+add_action,,LANCER,2023-09-22,3,Bonus 2:1 while not traded on NSE
+dismiss_break,break:MELSTAR:2026-11-04,,,,Trading resumed after a gap since 2020-03-02; capital reduction in between
+dismiss_break,break:EASTSILK:2025-08-18,,,,Trading resumed after a gap since 2024-03-06; old shares cancelled in between
+dismiss_break,break:CLCIND:2026-01-30,,,,Trading resumed after a gap since 2020-09-01; capital reduction in between
+dismiss_break,break:BHAGYANGR:2020-06-17,,,,Limit move: 16.00 to 19.20
+dismiss_break,break:CCCL:2024-09-03,,,,Trading resumed after a gap since 2023-05-24
+dismiss_break,break:TIL:2024-10-07,,,,Trading resumed after a gap since 2023-03-31
+dismiss_break,break:ATLASCYCLE:2024-12-27,,,,Trading resumed after a gap since 2020-11-27
+dismiss_break,break:BOHRAIND:2025-03-03,,,,Trading resumed after a gap since 2024-06-24
+dismiss_break,break:BCG:2025-07-14,,,,Trading resumed after a gap since 2024-04-25
+dismiss_break,break:UNITECH:2025-10-07,,,,Trading resumed after a gap since 2020-03-09
+dismiss_break,break:VIVIMEDLAB:2025-12-18,,,,Trading resumed after a gap since 2022-12-01
+dismiss_break,break:AHLWEST:2026-04-06,,,,Trading resumed after a gap since 2021-10-22
+dismiss_break,break:GAYAPROJ:2026-04-09,,,,Trading resumed after a gap since 2023-10-27
+dismiss_break,break:ARIHANT:2026-04-20,,,,Trading resumed after a gap since 2022-02-03
+dismiss_break,break:GOODYEAR:2026-04-20,,,,Trading resumed after a gap since 2023-10-25
+dismiss_break,break:KOVAI:2026-04-20,,,,Trading resumed after a gap since 2023-10-25
+dismiss_break,break:NOVARTIND:2026-04-20,,,,Trading resumed after a gap since 2023-10-25
+dismiss_break,break:SICAGEN:2026-04-20,,,,Trading resumed after a gap since 2021-07-20
+dismiss_break,break:SUPREMEINF:2026-05-05,,,,Trading resumed after a gap since 2023-10-27
+dismiss_break,break:LANCER:2026-08-17,,,,Trading resumed after a gap since 2023-04-28
+dismiss_break,break:WATERBASE:2026-08-17,,,,Trading resumed after a gap since 2023-10-25
+dismiss_break,break:ARCOTECH:2026-12-16,,,,Trading resumed after a gap since 2020-12-24

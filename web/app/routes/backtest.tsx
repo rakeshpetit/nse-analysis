@@ -196,9 +196,9 @@ function Result({ backtest }: { backtest: Backtest }) {
         </Measure>
       </dl>
       <p className={styles.limits}>
-        The history starts in October 2025 and covers about one market phase, so a good result here is not proof that a
-        Screen works. A Holding that stops trading for good is sold at its last close, without any shares received in a
-        merger. Trading costs, taxes and dividends are ignored.
+        The history starts in January 2021, after the 2020 crash, so a good result here is not proof that a Screen
+        works. A Holding that stops trading for good is sold at its last close, without any shares received in a merger.
+        Trading costs, taxes and dividends are ignored.
       </p>
       <MarketChart title="Value at each day’s close" dates={days} series={series} format={formatRupees} />
       <h2>Months</h2>

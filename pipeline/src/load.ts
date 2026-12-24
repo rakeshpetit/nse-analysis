@@ -95,8 +95,8 @@ function prArchiveDate(relPath: string): string | undefined {
 
 /**
  * Relative paths (forward slashes) of every Raw File under dir that dateOf recognises and
- * dates on or after startDate, sorted. Older files are skipped before they are opened:
- * they use other layouts (ADR 0002). Files are only ever read, never deleted.
+ * dates on or after startDate, sorted. Older files are not
+ * opened. Files are only ever read, never deleted.
  */
 async function listRawFiles(dir: string, startDate: string, dateOf: (relPath: string) => string | undefined): Promise<string[]> {
   return (await rawFilePaths(dir)).filter((e) => (dateOf(e) ?? "") >= startDate).sort();

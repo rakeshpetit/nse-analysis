@@ -5,11 +5,11 @@ import { fileURLToPath } from "node:url";
 import { parse } from "csv-parse/sync";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { build } from "../src/build";
-import { START_DATE } from "../src/config";
 import { load } from "../src/load";
 import { createTestDb, type TestDb } from "./testDb";
 
-const startDate = START_DATE;
+/** The fixtures have files and ex-dates on both sides of it. */
+const startDate = "2024-09-01";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const HEADER = "description,type,ratio,old_face_value,new_face_value,issue_price\n";
 

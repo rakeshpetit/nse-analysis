@@ -4,11 +4,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { load } from "../src/load";
-import { START_DATE } from "../src/config";
 import { createTestDb, type TestDb } from "./testDb";
 
 const filesDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures/raw");
-const startDate = START_DATE;
+/** The fixtures have files and ex-dates on both sides of it. */
+const startDate = "2024-09-01";
 
 let t: TestDb;
 beforeAll(async () => {

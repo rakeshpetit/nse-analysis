@@ -1,11 +1,11 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** Trading Days before this date are out of scope (ADR 0002). */
-export const START_DATE = "2024-09-01";
+/** Trading Days before this date are out of scope (ADR 0007). */
+export const START_DATE = "2019-10-01";
 
-/** The first Trading Day that gets Factors (ADR 0005). */
-export const FACTOR_START_DATE = "2025-10-01";
+/** The first Trading Day that gets Factors (ADR 0005). A Backtest can start the Trading Day after. */
+export const FACTOR_START_DATE = "2020-12-31";
 
 /** Where PR Archives live under the Raw Files directory. */
 export const PR_DIR = "pr";

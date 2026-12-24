@@ -22,7 +22,7 @@ Run from `pipeline/`:
 | -------------- | -------------------------------------------------------------------------------------------------- |
 | `yarn migrate` | Applies `migrations/NNNN_*.sql` in order; already-applied files are skipped.                       |
 | `yarn fetch`   | Brings `files/` and `reference/` up to date from NSE (see "Fetch"). Needs no database.           |
-| `yarn load`    | Raw Files dated on/after the start date (2024-09-01) → `staged.bhavcopy_row`; PR Archives → `staged.mcap_row` and `staged.index_row`. Safe to re-run. |
+| `yarn load`    | Raw Files dated on/after the start date (2019-10-01) → `staged.bhavcopy_row`; PR Archives → `staged.mcap_row` and `staged.index_row`. Safe to re-run. |
 | `yarn build`   | `staged.bhavcopy_row` → `core.security`, its symbol history and current name (`core.security_name`), then `core.daily_bar` (EQ/BE only, typed, unadjusted) plus `core.daily_bar_flag` (Quality Flags), then `adjusted.*` from Daily Bars and Corporate Actions, `core.issue_size` from the Market Cap Files and `core.benchmark_close` from the Index Closes, then the Factors in `adjusted.screen_factor`. All rebuilt from scratch. Fails if Raw Files disagree on a Trading Day; lists Corporate Actions it had to skip. |
 | `yarn review`  | Lists every open review item from the last `build` (see "Review queue"), then Market Cap mismatches and Trading Days with no Benchmark close (see "PR Archives"). Read-only. |
 | `yarn daily`   | `fetch` → `load` → `build` → `review`, then a short summary (see "Daily run"). Run `yarn migrate` first. |
@@ -110,11 +110,10 @@ Then run `yarn daily` again. The cycle ends when the summary says nothing needs 
 
 ## Raw File layout
 
-ADR 0002 describes the in-scope files as NSE's `sec_bhavdata_full` layout. The
-files actually on disk from 2024-09-01 on are the 15-column layout written by
-`packages/stockdata/fetchBhavcopy.js` (`SYMBOL, SERIES, DATE1, PREV_CLOSE, …,
-DELIV_PER`), with values padded by a leading space and `-` or blank for
-missing values. `load` reads that layout and rejects any other header.
+Bhavcopies are NSE's `sec_bhavdata_full` files as served (ADR 0007): `SYMBOL, SERIES, DATE1,
+PREV_CLOSE, …, DELIV_PER`, with values padded by a leading space and `-` or blank for missing values.
+`load` reads that layout and rejects any other header. The files used before, in other layouts, are
+in `files/legacy/`, which is never read.
 
 ## PR Archives
 
@@ -326,7 +325,7 @@ SELECT * FROM adjusted.adjustment_factor ORDER BY symbol, ex_date;
 ## Factors
 
 `build` fills `adjusted.screen_factor`: one row per Security and Trading Day it traded on, from
-`FACTOR_START_DATE` (`src/config.ts`: 2025-10-01) to the latest (ADR 0005). Nothing ranks or filters
+`FACTOR_START_DATE` (`src/config.ts`: 2020-12-31) to the latest (ADR 0005). Nothing ranks or filters
 here. Every Factor uses Adjusted Prices, so it measures price only, not dividends.
 
 A 1y Lookback Window starts at the last Trading Day on or before the same date a year earlier and ends
