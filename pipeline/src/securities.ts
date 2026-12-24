@@ -4,6 +4,7 @@ import path from "node:path";
 import { parse } from "csv-parse/sync";
 import type pg from "pg";
 import { isoDate, readIfExists } from "./adjustments";
+import { RIGHTS_ENTITLEMENT_SYMBOL_PATTERN } from "./config";
 
 /** A date before every other, for "since the beginning". Postgres accepts it as a date. */
 export const FOREVER_AGO = "-infinity";
@@ -267,11 +268,13 @@ export interface Company {
  * Every symbol known to be a company's: those in the committed file of past companies, and those
  * in any `reference/equity-list/*.csv` (NSE's `EQUITY_L.csv`: header cells and values may carry
  * padding). The newest name wins. `fetch` saves a list each day, so one a month is read.
+ * NSE's list also has rights-entitlement tickers, which are left out.
  */
 export async function loadCompanies(referenceDir: string): Promise<Map<string, Company>> {
   const companies = new Map<string, Company>();
+  const rightsEntitlement = new RegExp(RIGHTS_ENTITLEMENT_SYMBOL_PATTERN);
   const add = (symbol: string, name: string, isin: string | undefined) => {
-    if (symbol === "" || name === "") return;
+    if (symbol === "" || name === "" || rightsEntitlement.test(symbol)) return;
     const isins = companies.get(symbol)?.isins ?? new Set();
     companies.set(symbol, { name, isins: isin ? isins.add(isin) : isins });
   };

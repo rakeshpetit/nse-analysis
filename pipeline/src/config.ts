@@ -43,7 +43,7 @@ export const SPLIT_RATIO_TOLERANCE = 0.08;
  */
 export const RESUMED_TRADING_GAP_DAYS = 14;
 
-/** Ends the symbol of a rights-entitlement ticker (`SILGO-RE`, `BHANDA-RE2`), as a Postgres regex. */
+/** Ends the symbol of a rights-entitlement ticker (`SILGO-RE`, `BHANDA-RE2`), as a regex for Postgres and JavaScript. */
 export const RIGHTS_ENTITLEMENT_SYMBOL_PATTERN = "-RE[0-9]*$";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { build } from "../src/build";
 import { START_DATE } from "../src/config";
 import { load } from "../src/load";
+import { loadCompanies } from "../src/securities";
 import { createTestDb, type TestDb } from "./testDb";
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
@@ -29,6 +30,12 @@ const namesBySymbol = async () =>
       )
     ).rows.map((r) => [r.symbol, r.name]),
   );
+
+async function companiesListed(referenceDir: string, rows: string) {
+  await fs.mkdir(path.join(referenceDir, "equity-list"));
+  await fs.writeFile(path.join(referenceDir, "equity-list/2026-01-30.csv"), `SYMBOL,NAME OF COMPANY, SERIES\n${rows}\n`);
+  return loadCompanies(referenceDir);
+}
 
 describe("build: Security names", () => {
   it("records each Security's current name from the newest equity list that has it, under its current symbol", async () => {
@@ -61,6 +68,16 @@ describe("build: Security names", () => {
       await fs.writeFile(path.join(referenceDir, "equity-list/2026-02-02.csv"), list("ABREL,New Name Limited,EQ"));
       await build(t.db, { startDate: START_DATE, referenceDir });
       expect(await namesBySymbol()).toMatchObject({ MOVECO: "Moved Away Limited", ABREL: "New Name Limited" });
+    } finally {
+      await fs.rm(referenceDir, { recursive: true, force: true });
+    }
+  });
+
+  it("gives a rights-entitlement ticker no name, though NSE's list has it", async () => {
+    const referenceDir = await fs.mkdtemp(path.join(os.tmpdir(), "nse-names-"));
+    try {
+      const companies = await companiesListed(referenceDir, "ABREL,Real Limited,EQ\nABREL-RE1,Real Limited-RE,BE\nHYPHEN-REIT,Hyphen Limited,EQ");
+      expect([...companies.keys()]).toEqual(["ABREL", "HYPHEN-REIT"]);
     } finally {
       await fs.rm(referenceDir, { recursive: true, force: true });
     }
