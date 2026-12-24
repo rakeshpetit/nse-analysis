@@ -24,3 +24,5 @@ Issues for the front-end in `web/`. Conventions are in [../README.md](../README.
 | 0047 | [Sell a Holding that has stopped trading for good](0047-sell-holdings-that-stopped-trading.md) | AFK  | –          |
 | 0049 | [Start Backtests in January 2021](0049-backtest-from-january-2021.md) | AFK  | 0044 to 0048 |
 | 0050 | [Pick dates from a calendar](0050-date-picker.md) | AFK  | –          |
+| 0051 | [Choose the dates on the company page](0051-company-page-dates.md) | AFK  | –          |
+| 0052 | [Mark a Backtest's buys and sells on the company chart](0052-backtest-trade-markers.md) | AFK  | 0051       |

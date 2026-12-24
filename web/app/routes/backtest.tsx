@@ -173,6 +173,7 @@ function Result({ backtest }: { backtest: Backtest }) {
     [values, benchmarkValues],
   );
   const startingCount = months[0]!.bought.length;
+  const chartSearch = `?start=${days[0]}&end=${days.at(-1)}`;
 
   return (
     <>
@@ -213,7 +214,7 @@ function Result({ backtest }: { backtest: Backtest }) {
       <h2>Months</h2>
       {months.map((month, i) => (
         // Keyed by the whole run so that a new one opens only its first month.
-        <Month key={`${days[0]}:${days.at(-1)}:${month.day}`} month={month} isFirst={i === 0} />
+        <Month key={`${days[0]}:${days.at(-1)}:${month.day}`} month={month} isFirst={i === 0} chartSearch={chartSearch} />
       ))}
     </>
   );
@@ -228,7 +229,14 @@ function Measure({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
-function Month({ month, isFirst }: { month: BacktestMonth; isFirst: boolean }) {
+interface MonthProps {
+  month: BacktestMonth;
+  isFirst: boolean;
+  /** The company page's dates for the whole Backtest. */
+  chartSearch: string;
+}
+
+function Month({ month, isFirst, chartSearch }: MonthProps) {
   const { day, sold, bought, held, notes } = month;
   return (
     <details id={isFirst ? FIRST_PURCHASE_ID : undefined} className={styles.month} open={isFirst}>
@@ -260,6 +268,7 @@ function Month({ month, isFirst }: { month: BacktestMonth; isFirst: boolean }) {
       )}
       {sold.length > 0 && (
         <Table
+          chartSearch={chartSearch}
           title={`Sold (${sold.length})`}
           headings={["Symbol", "Reason", "Sold on", "Bought on"]}
           numericHeadings={["Rank then", "Rank now", "Bought at", "Sold at", "Quantity", "Gain", "Gain %"]}
@@ -282,6 +291,7 @@ function Month({ month, isFirst }: { month: BacktestMonth; isFirst: boolean }) {
       )}
       {bought.length > 0 && (
         <Table
+          chartSearch={chartSearch}
           title={`Bought (${bought.length})`}
           headings={["Symbol", "Name", "Bought on"]}
           numericHeadings={["Rank", "Price", "Quantity", "Amount"]}
@@ -293,6 +303,7 @@ function Month({ month, isFirst }: { month: BacktestMonth; isFirst: boolean }) {
         />
       )}
       <Table
+        chartSearch={chartSearch}
         title={`Held after the trades on ${formatDay(day)}, at that day’s close (${held.length})`}
         headings={["Symbol", "Name", "Bought on"]}
         numericHeadings={["Rank", "Bought at", "Quantity", "Value", "Share", "Gain so far"]}
@@ -323,9 +334,10 @@ interface TableProps {
   headings: string[];
   numericHeadings: string[];
   rows: { symbol: string; cells: string[]; numbers: React.ReactNode[] }[];
+  chartSearch: string;
 }
 
-function Table({ title, headings, numericHeadings, rows }: TableProps) {
+function Table({ title, headings, numericHeadings, rows, chartSearch }: TableProps) {
   return (
     <>
       <h3>{title}</h3>
@@ -347,7 +359,7 @@ function Table({ title, headings, numericHeadings, rows }: TableProps) {
             {rows.map(({ symbol, cells, numbers }) => (
               <tr key={symbol} className={tableStyles.row}>
                 <td>
-                  <Link to={`/companies/${encodeURIComponent(symbol)}`} className={tableStyles.link}>
+                  <Link to={`/companies/${encodeURIComponent(symbol)}${chartSearch}`} className={tableStyles.link}>
                     {symbol}
                   </Link>
                 </td>

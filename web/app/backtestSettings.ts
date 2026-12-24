@@ -1,4 +1,5 @@
 import type { BacktestSettings } from "./backtest";
+import { isCalendarDate } from "./dates";
 import { formatDay } from "./format";
 
 export const BACKTEST_PARAMS = ["start", "end", "stocks", "exitRank", "seed"] as const;
@@ -19,12 +20,6 @@ export interface ParsedBacktestSettings {
   tradableDays: string[];
   /** Parameters repeating a default, which the URL leaves out. */
   redundantParams: BacktestParam[];
-}
-
-function isCalendarDate(text: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
-  const date = new Date(`${text}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
 }
 
 const parseWhole = (text: string) => (/^\d+$/.test(text) ? Number(text) : undefined);

@@ -197,7 +197,10 @@ export default function ScreenPage({ loaderData }: Route.ComponentProps) {
                       <tr key={s.symbol} className={tableStyles.row}>
                         <td className={tableStyles.num}>{s.rank}</td>
                         <td>
-                          <Link to={`/companies/${encodeURIComponent(s.symbol)}`} className={tableStyles.link}>
+                          <Link
+                            to={`/companies/${encodeURIComponent(s.symbol)}?end=${tradeDate}`}
+                            className={tableStyles.link}
+                          >
                             {s.symbol}
                           </Link>
                         </td>

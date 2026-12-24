@@ -28,7 +28,11 @@ export function PriceChart({ bars }: { bars: PriceBar[] }) {
       const { createChart, LineSeries, HistogramSeries } = library;
       const { chartLayoutOptions, cssColor, onColorSchemeChange } = theme;
 
-      const chart = createChart(el, { ...chartLayoutOptions(), autoSize: true });
+      const chart = createChart(el, {
+        ...chartLayoutOptions(),
+        autoSize: true,
+        timeScale: { ...chartLayoutOptions().timeScale, minBarSpacing: 0.1 },
+      });
       const series = chart.addSeries(LineSeries, {
         color: cssColor("--accent"),
         lineWidth: 2,

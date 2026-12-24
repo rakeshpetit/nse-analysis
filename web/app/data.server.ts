@@ -1,4 +1,5 @@
 import pg from "pg";
+import type { ChartDates } from "./chartDates";
 import { RANGE_MONTHS, type Range } from "./ranges";
 import type { BacktestMarket, OpeningTrade, SecurityHistory } from "./backtest";
 import { checkLimits, describeFailedLimit, type RankingFactor, type Screen } from "./screens";
@@ -119,7 +120,11 @@ export interface CompanyPrices {
  * One Security's Adjusted Price history. `symbol` is its current symbol; it is resolved to the
  * Security ID, so bars from before a rename are included. Null when no Security trades under it.
  */
-export async function companyPrices(db: Db, symbol: string, range: Range): Promise<CompanyPrices | null> {
+export async function companyPrices(
+  db: Db,
+  symbol: string,
+  dates: ChartDates["shown"],
+): Promise<CompanyPrices | null> {
   const { rows: found } = await db.query<{ security_id: string; name: string }>(
     `SELECT s.security_id, COALESCE(n.name, s.symbol) AS name
      FROM core.security_symbol s
@@ -130,16 +135,33 @@ export async function companyPrices(db: Db, symbol: string, range: Range): Promi
   const securityId = found[0]?.security_id;
   if (securityId === undefined) return null;
 
+  if (!dates) return { symbol, name: found[0]!.name, bars: [] };
+
   const { rows } = await db.query<PriceBar>(
     `SELECT trade_date::text AS date, open::float8 AS open, high::float8 AS high,
             low::float8 AS low, close::float8 AS close, traded_qty::float8 AS volume
      FROM adjusted.daily_bar
      WHERE security_id = $1
-       AND trade_date >= (SELECT max(trade_date) FROM adjusted.daily_bar) - make_interval(months => $2)
+       AND trade_date BETWEEN $2 AND $3
      ORDER BY trade_date`,
-    [securityId, RANGE_MONTHS[range]],
+    [securityId, dates.from, dates.to],
   );
   return { symbol, name: found[0]!.name, bars: rows };
+}
+
+/** Every day with a Daily Bar, oldest first. */
+export async function tradingDays(db: Db): Promise<string[]> {
+  // Hops from day to day along the index rather than reading every bar.
+  const { rows } = await db.query<{ day: string }>(
+    `WITH RECURSIVE days AS (
+       SELECT min(trade_date) AS day FROM core.daily_bar
+       UNION ALL
+       SELECT (SELECT min(trade_date) FROM core.daily_bar WHERE trade_date > days.day)
+       FROM days WHERE days.day IS NOT NULL
+     )
+     SELECT day::text AS day FROM days WHERE day IS NOT NULL`,
+  );
+  return rows.map((r) => r.day);
 }
 
 export interface ScreenedSecurity {
