@@ -1,5 +1,7 @@
 # Pipeline scope starts at September 2024
 
+Superseded by [ADR 0007](0007-history-starts-with-nses-own-files.md).
+
 `files/` holds bhavcopies from January 2020, but before mid-2024 they are a mix of three header layouts that switch back and forth. Many come from a third-party merge (`...,ISIN,,DELIV_QTY,DELIV_PER`, a layout NSE never published), and several are holiday-named copies of other days. From September 2024 every file is NSE's `sec_bhavdata_full` layout. We decided the pipeline only covers Trading Days on or after 2024-09-01, so there is one loader and less to clean, at the cost of losing about four and a half years of history. Older files are ignored, not deleted.
 
 ## Consequences

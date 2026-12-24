@@ -28,3 +28,9 @@ Issues for the NSE data pipeline (`pipeline/`). Conventions are in [../README.md
 | 0031 | [Start Factors on 2025-10-01, as decided](0031-factors-from-october-2025.md) | AFK  | 0028                         |
 | 0036 | [Count the Circuit Hits we miss](0036-circuit-hits-missed.md)          | AFK  | 0028                         |
 | 0037 | [Fetch corporate actions through Chrome](0037-corporate-actions-through-chrome.md) | AFK  | 0011                         |
+| 0042 | [Backtest from January 2021](0042-backtest-from-2021.md)                | HITL | 0043 to 0049                 |
+| 0043 | [Replace every file with NSE's own, from October 2019](0043-nse-originals-from-october-2019.md) | AFK  | –  |
+| 0044 | [Load from October 2019](0044-load-from-october-2019.md) | HITL | 0043 |
+| 0045 | [Renames NSE doesn't list](0045-renames-nse-does-not-list.md) | AFK  | 0044 |
+| 0046 | [Count companies that have since left NSE](0046-universe-as-of-the-day.md) | HITL | 0044, 0045 |
+| 0048 | [Review October 2019 to August 2024](0048-review-october-2019-to-august-2024.md) | HITL | 0044, 0045 |

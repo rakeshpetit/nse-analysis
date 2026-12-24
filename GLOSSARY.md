@@ -103,7 +103,7 @@ A named rule for picking Securities on a Trading Day: which Securities it consid
 _Avoid_: scan, strategy, model portfolio
 
 **Universe**:
-The Securities a Screen starts from before any filter: every EQ or BE Security that is in NSE's equity list and has a Daily Bar on that Trading Day. ETFs and other funds are not in it.
+The Securities a Screen starts from before any filter: every EQ or BE Security that was a listed company and has a Daily Bar on that Trading Day, whether or not it is still listed today. ETFs and other funds are not in it.
 _Avoid_: index (unless it really is an NSE index's constituents), market
 
 **Screen Result**:
@@ -173,7 +173,7 @@ A Security a Backtest owns on a given day, with its quantity and buy price.
 _Avoid_: position, pick, constituent
 
 **Rebalance**:
-A Backtest's monthly round of trades, on the first Trading Day of the month, using the Screen Result of the Trading Day before. It sells the Holdings that no longer qualify and buys the best ranked Securities not already held. It never trims or tops up a Holding that stays. A sale that can't be made that day is made, and its replacement bought, on the first later Trading Day it can be.
+A Backtest's monthly round of trades, on the first Trading Day of the month, using the Screen Result of the Trading Day before. It sells the Holdings that no longer qualify and buys the best ranked Securities not already held. It never trims or tops up a Holding that stays. A sale that can't be made that day is made, and its replacement bought, on the first later Trading Day it can be. A Holding that has stopped trading for good is sold at its last close.
 _Avoid_: reset to equal weights, reshuffle
 
 **Exit Rank**:
