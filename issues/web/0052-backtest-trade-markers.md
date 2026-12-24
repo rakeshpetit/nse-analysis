@@ -8,8 +8,8 @@ blocked_by: ["0051"]
 
 ## What to build
 
-A stock opened from a Backtest charts the whole Backtest period, so the days it was bought and sold
-have to be read from the Backtest's tables. Mark them on the chart.
+A stock opened from a Backtest charts the time one purchase was held, so other buys and sales of it,
+and the price around them, are out of view. Mark a Backtest's buys and sales on the chart.
 
 A Backtest is run on request and stored nowhere (ADR 0005), so decide how its trades in this
 Security reach the company page.

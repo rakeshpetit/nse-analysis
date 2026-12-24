@@ -380,3 +380,9 @@ function worstFall(seed: number, values: number[]): number {
   }
   return worst;
 }
+
+/** Gives the day the Holding bought on `boughtOn` was sold, or the Backtest's last day if it never was. */
+export function heldUntil({ days, months }: Backtest): (symbol: string, boughtOn: string) => string {
+  const sales = new Map(months.flatMap((m) => m.sold.map((s) => [`${s.symbol}:${s.boughtOn}`, s.day])));
+  return (symbol, boughtOn) => sales.get(`${symbol}:${boughtOn}`) ?? days.at(-1)!;
+}

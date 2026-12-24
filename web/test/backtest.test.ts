@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runBacktest, type BacktestMarket, type BacktestSettings } from "../app/backtest";
+import { heldUntil, runBacktest, type BacktestMarket, type BacktestSettings } from "../app/backtest";
 
 /** Two Trading Days a month, plus the one before the start. */
 const DAYS = ["2026-01-30", "2026-02-02", "2026-02-03", "2026-03-02", "2026-03-03", "2026-04-01", "2026-04-02"];
@@ -282,5 +282,20 @@ describe("runBacktest", () => {
     expect(backtest.worstFallPct).toBeCloseTo(20); // 3000 to 2400
     expect(backtest.months.map((m) => Math.round(m.returnPct))).toEqual([50, -20, 0]);
     expect(backtest.months.map((m) => Math.round(m.benchmarkReturnPct!))).toEqual([10, -10, 22]);
+  });
+});
+
+describe("heldUntil", () => {
+  it("is the day that purchase was sold, or the last day if it never was", async () => {
+    // A is sold in March and bought again in April.
+    const backtest = await run(
+      { ranks: { [D0]: ["A", "B"], [FEB2]: ["B", "C"], [MAR2]: ["B", "A"] } },
+      { exitRank: 2 },
+    );
+    const until = heldUntil(backtest);
+
+    expect(until("A", FEB1)).toBe(MAR1);
+    expect(until("A", APR1)).toBe(APR2);
+    expect(until("B", FEB1)).toBe(APR2);
   });
 });

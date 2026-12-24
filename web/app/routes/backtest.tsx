@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { data, Form, Link, redirect } from "react-router";
-import { runBacktest, type Backtest, type BacktestMonth, type BacktestNote, type SkipReason } from "../backtest";
+import { heldUntil, runBacktest, type Backtest, type BacktestMonth, type BacktestNote, type SkipReason } from "../backtest";
 import { parseBacktestSettings } from "../backtestSettings";
 import { DatePicker } from "../DatePicker";
 import { backtestMarket, benchmarkCloses, factorDays, firstMarketCapDay, getDb } from "../data.server";
@@ -173,7 +173,8 @@ function Result({ backtest }: { backtest: Backtest }) {
     [values, benchmarkValues],
   );
   const startingCount = months[0]!.bought.length;
-  const chartSearch = `?start=${days[0]}&end=${days.at(-1)}`;
+  const until = heldUntil(backtest);
+  const chartSearch: ChartSearch = (symbol, boughtOn) => `?start=${boughtOn}&end=${until(symbol, boughtOn)}`;
 
   return (
     <>
@@ -229,11 +230,13 @@ function Measure({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
+/** The company page's dates for the time one purchase was held. */
+type ChartSearch = (symbol: string, boughtOn: string) => string;
+
 interface MonthProps {
   month: BacktestMonth;
   isFirst: boolean;
-  /** The company page's dates for the whole Backtest. */
-  chartSearch: string;
+  chartSearch: ChartSearch;
 }
 
 function Month({ month, isFirst, chartSearch }: MonthProps) {
@@ -268,12 +271,12 @@ function Month({ month, isFirst, chartSearch }: MonthProps) {
       )}
       {sold.length > 0 && (
         <Table
-          chartSearch={chartSearch}
           title={`Sold (${sold.length})`}
           headings={["Symbol", "Reason", "Sold on", "Bought on"]}
           numericHeadings={["Rank then", "Rank now", "Bought at", "Sold at", "Quantity", "Gain", "Gain %"]}
           rows={sold.map((s) => ({
             symbol: s.symbol,
+            chartSearch: chartSearch(s.symbol, s.boughtOn),
             cells: [s.reason, formatDay(s.day), formatDay(s.boughtOn)],
             numbers: [
               s.rankWhenBought,
@@ -291,24 +294,24 @@ function Month({ month, isFirst, chartSearch }: MonthProps) {
       )}
       {bought.length > 0 && (
         <Table
-          chartSearch={chartSearch}
           title={`Bought (${bought.length})`}
           headings={["Symbol", "Name", "Bought on"]}
           numericHeadings={["Rank", "Price", "Quantity", "Amount"]}
           rows={bought.map((b) => ({
             symbol: b.symbol,
+            chartSearch: chartSearch(b.symbol, b.day),
             cells: [b.name, formatDay(b.day)],
             numbers: [b.rank, formatPrice(b.price), formatHeldQuantity(b.quantity), formatRupees(b.amount)],
           }))}
         />
       )}
       <Table
-        chartSearch={chartSearch}
         title={`Held after the trades on ${formatDay(day)}, at that day’s close (${held.length})`}
         headings={["Symbol", "Name", "Bought on"]}
         numericHeadings={["Rank", "Bought at", "Quantity", "Value", "Share", "Gain so far"]}
         rows={held.map((h) => ({
           symbol: h.symbol,
+          chartSearch: chartSearch(h.symbol, h.boughtOn),
           cells: [
             [h.name, h.saleWaiting && "sale waiting", h.lastTradedOn && `last traded ${formatDay(h.lastTradedOn)}`]
               .filter(Boolean)
@@ -333,11 +336,10 @@ interface TableProps {
   title: string;
   headings: string[];
   numericHeadings: string[];
-  rows: { symbol: string; cells: string[]; numbers: React.ReactNode[] }[];
-  chartSearch: string;
+  rows: { symbol: string; chartSearch: string; cells: string[]; numbers: React.ReactNode[] }[];
 }
 
-function Table({ title, headings, numericHeadings, rows, chartSearch }: TableProps) {
+function Table({ title, headings, numericHeadings, rows }: TableProps) {
   return (
     <>
       <h3>{title}</h3>
@@ -356,7 +358,7 @@ function Table({ title, headings, numericHeadings, rows, chartSearch }: TablePro
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ symbol, cells, numbers }) => (
+            {rows.map(({ symbol, chartSearch, cells, numbers }) => (
               <tr key={symbol} className={tableStyles.row}>
                 <td>
                   <Link to={`/companies/${encodeURIComponent(symbol)}${chartSearch}`} className={tableStyles.link}>
