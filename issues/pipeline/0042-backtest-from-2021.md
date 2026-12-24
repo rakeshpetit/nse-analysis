@@ -1,14 +1,14 @@
 ---
-status: in-progress
+status: done
 type: HITL
-blocked_by: ["0043", "0044", "0045", "0046", "0047", "0048", "0049"]
+blocked_by: []
 ---
 
 # Backtest from January 2021
 
 The overall plan, decided with the user on 24 Dec 2026. The work is in #0043 to #0049.
 
-Current state and next steps: [0042-handoff/README.md](0042-handoff/README.md).
+Done on 24 Dec 2026. The Backtest results are in [#0049](../web/0049-backtest-from-january-2021.md).
 
 ## Why
 
@@ -109,7 +109,7 @@ Checked on 24 Dec 2026.
 
 ## Acceptance criteria
 
-- [ ] #0043 to #0049 are done
+- [x] #0043 to #0049 are done
 
 ## Out of scope
 

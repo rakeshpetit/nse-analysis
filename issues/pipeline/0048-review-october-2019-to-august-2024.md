@@ -1,7 +1,7 @@
 ---
-status: ready
+status: done
 type: HITL
-blocked_by: ["0044", "0045"]
+blocked_by: []
 ---
 
 # Review October 2019 to August 2024
@@ -18,11 +18,18 @@ Bring the older years to a reviewed state, as #0013 did for September 2024 onwar
 
 ## Acceptance criteria
 
-- [ ] `yarn review` shows no open items
-- [ ] The user has approved the decisions, and they are committed
-- [ ] Adjusted charts of five randomly chosen Securities with Corporate Actions in the range show no unexplained breaks
+- [x] `yarn review` shows no open items
+- [x] The user has approved the decisions, and they are committed
+- [x] Adjusted charts of five randomly chosen Securities with Corporate Actions in the range show no unexplained breaks
+
+## Result
+
+- 349 Review Decisions for the period, which the user approved on 24 Dec 2026.
+- The longer history showed 24 more breaks, all but one since September 2024 and mostly Securities that resumed trading. The user approved 25 more decisions for them. Added: SHEKHAWATI's 10:1 consolidation, GRAUWEIL's 1:1 bonus and LANCER's 2:1 bonus.
+- 20 dismissals dated 2026-02-02 were removed: 2026-02-01 splits those moves in two.
+- KESORAMIND, SHAREINDIA, VINNY, IMFA and COMPINFO were drawn at random. None has an unexplained break.
+- For about a month, a year after a Security resumes trading, its 1y return is measured from its last close before the gap. This affects 14 Securities with a Median Turnover of at least ₹1 crore. Left as it is.
 
 ## Blocked by
 
-- #0044
-- #0045
+None

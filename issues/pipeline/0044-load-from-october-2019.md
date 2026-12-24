@@ -1,7 +1,7 @@
 ---
-status: ready
+status: done
 type: HITL
-blocked_by: ["0043"]
+blocked_by: []
 ---
 
 # Load from October 2019
@@ -20,10 +20,10 @@ Part of #0042, which has the decisions and the measurements behind them.
 
 ## Acceptance criteria
 
-- [ ] Every Trading Day from 2019-10-01 has Daily Bars and a Benchmark close, or is listed here with the reason
-- [ ] No Corporate Action description lacks an Action Interpretation
-- [ ] Adjusted Prices from September 2024 on are unchanged, or each change is explained here
-- [ ] The number of open review items is recorded here
+- [x] Every Trading Day from 2019-10-01 has Daily Bars and a Benchmark close, or is listed here with the reason
+- [x] No Corporate Action description lacks an Action Interpretation
+- [x] Adjusted Prices from September 2024 on are unchanged, or each change is explained here
+- [x] The number of open review items is recorded here
 
 ## Decided so far
 
@@ -33,6 +33,12 @@ Part of #0042, which has the decisions and the measurements behind them.
   - no price in the text, issued at ₹10: PATINTLOG (17 Feb 2021 and 28 Oct 2021), SIGMAADV (12 Jul 2021), TFL (4 Nov 2022)
   - text shared with a company whose price differs: HERITGFOOD (20 Jan 2023, ₹5), GATECH and GATECHDVR (16 Jul 2024, ₹1), VINNY (14 Aug 2024, ₹2)
 
+## Result
+
+- 3,719,206 Daily Bars. Every Trading Day has a Benchmark close.
+- Adjusted Prices since September 2024 changed for four Securities: SIKKO, ABINFRA and DELPHIFX, whose rights issues used the wrong face value, and PRAXIS (by 0.5%). NARMADA's didn't, because its Review Decision overrides the text.
+- No description lacks an interpretation, and no review items are open.
+
 ## Blocked by
 
-- #0043
+None

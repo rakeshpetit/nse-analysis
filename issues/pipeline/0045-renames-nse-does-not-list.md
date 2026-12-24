@@ -1,7 +1,7 @@
 ---
-status: ready
+status: done
 type: AFK
-blocked_by: ["0044"]
+blocked_by: []
 ---
 
 # Renames NSE doesn't list
@@ -18,11 +18,15 @@ NSE's symbol change list lacks some renames, so one company becomes two Securiti
 
 ## Acceptance criteria
 
-- [ ] These are each one Security with an unbroken history: PHILIPCARB → PCBL, BURGERKING → RBA, RUCHI → PATANJALI, WABCOINDIA → ZFCVINDIA, SHRIRAMEPC → SEPC, INTEGRA → ESSENTIA, DALALSTCOM → KEEPLEARN, PDSMFL → PDSL
-- [ ] The user has confirmed or dismissed every pair found
+- [x] These are each one Security with an unbroken history: PHILIPCARB → PCBL, BURGERKING → RBA, RUCHI → PATANJALI, WABCOINDIA → ZFCVINDIA, SHRIRAMEPC → SEPC, INTEGRA → ESSENTIA, DALALSTCOM → KEEPLEARN, PDSMFL → PDSL
+- [x] The user has confirmed or dismissed every pair found
 - [x] Two companies that traded on the same day are never suggested as one
 - [x] Tests cover a shared ISIN, a new ISIN of the same company, and a `symbol_renamed` row that doesn't apply
 
+## Result
+
+28 pairs were found: 12 are joined and 16 kept apart, as the user approved on 24 Dec 2026.
+
 ## Blocked by
 
-- #0044
+None

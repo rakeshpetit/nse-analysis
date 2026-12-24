@@ -1,7 +1,7 @@
 ---
-status: ready
+status: done
 type: HITL
-blocked_by: ["0044", "0045"]
+blocked_by: []
 ---
 
 # Count companies that have since left NSE
@@ -19,13 +19,18 @@ The Universe on a day becomes every EQ or BE Security that was a listed company 
 
 ## Acceptance criteria
 
-- [ ] HDFC and MINDTREE are in the Universe while they traded
+- [x] HDFC and MINDTREE are in the Universe while they traded
 - [x] No ETF, fund or rights-entitlement ticker is in it
-- [ ] No Security that was in the Universe drops out, or each one is explained here
-- [ ] The user has checked the added Securities
-- [ ] The effect on the five default Backtests from October 2025 is recorded here
+- [x] No Security that was in the Universe drops out, or each one is explained here
+- [x] The user has checked the added Securities
+- [x] The effect on the five default Backtests from October 2025 is recorded here
+
+## Result
+
+- 29 symbols that had Factors since October 2025 joined the Universe, among them GSPL, JBCHEPHARM and MANGCHEFER. None dropped out.
+- NSE's equity list has rights-entitlement tickers too. They are now left out.
+- The effect on the five default Backtests is in #0049.
 
 ## Blocked by
 
-- #0044
-- #0045
+None
