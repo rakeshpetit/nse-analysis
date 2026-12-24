@@ -11,4 +11,4 @@ The front-end lives in `web/`, a new React Router v7 app in framework mode that 
 ## Consequences
 
 - A pipeline schema change can break `web/`. The data-access module's tests run against the migrated schema, so such a break shows up as a test failure, not in production.
-- Hosting is undecided. When it happens, the read-only connection option is replaced by a real read-only Postgres role.
+- Hosted ([deploy/](../../deploy/README.md)), the web app connects as a read-only Postgres role to the server's own copy of `core` and `adjusted`, uploaded from where the pipeline runs.

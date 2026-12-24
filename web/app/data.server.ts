@@ -15,10 +15,13 @@ export function openDb(url = process.env.DATABASE_URL): Db {
   if (!url) {
     throw new Error("DATABASE_URL is not set, e.g. postgres://localhost/nse_pipeline");
   }
-  return new pg.Pool({
+  const pool = new pg.Pool({
     connectionString: url,
     options: "-c default_transaction_read_only=on",
   });
+  // Unhandled, a dropped idle connection (a data upload swapping the database) ends the process.
+  pool.on("error", (error) => console.error("Database connection lost:", error.message));
+  return pool;
 }
 
 let shared: Db | undefined;
