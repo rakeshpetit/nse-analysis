@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { build, type BuildResult } from "../src/build";
 import { START_DATE } from "../src/config";
 import { load } from "../src/load";
+import { planSecurities } from "../src/securities";
 import { createTestDb, type TestDb } from "./testDb";
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures/renames");
@@ -100,6 +101,20 @@ describe("Securities", () => {
     const before = await securitiesOf("ABREL", "ARVINDPORT", "MOVECO");
     await build(t.db, { startDate: START_DATE, referenceDir: path.join(fixtures, "reference") });
     expect(await securitiesOf("ABREL", "ARVINDPORT", "MOVECO")).toEqual(before);
+  });
+});
+
+describe("planSecurities", () => {
+  const change = { oldSymbol: "NEVERTRADED", newSymbol: "NEW", effective: "2025-07-03" };
+
+  it("leaves a symbol whole when NSE dates its change after its first bars", () => {
+    expect(planSecurities(["NEW"], [change]).filter((h) => h.symbol === "NEW")).toHaveLength(1);
+  });
+
+  it("follows a chain through a symbol that never traded", () => {
+    const holdings = planSecurities(["OLD", "NEW"], [{ oldSymbol: "OLD", newSymbol: "NEVERTRADED", effective: "2025-06-01" }, change]);
+    const old = holdings.find((h) => h.symbol === "OLD")!;
+    expect(holdings.some((h) => h.symbol === "NEW" && h.securityId === old.securityId)).toBe(true);
   });
 });
 

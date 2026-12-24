@@ -122,6 +122,7 @@ function inApplyOrder(changes: SymbolChange[]): SymbolChange[] {
  * reuses are then applied in date order, changes first within a date. A change makes the
  * Security holding the old symbol on that date take the new symbol from it. A reuse gives the
  * symbol to a new Security. A symbol another Security held before keeps that earlier history. When a
+ * change from a symbol that never traded is left out. When a
  * Security changes symbol twice on one day, only the last symbol is recorded in its history.
  *
  * The result may include Securities with no Daily Bars (a symbol only named by a change),
@@ -146,7 +147,8 @@ export function planSecurities(
     holdings.set(symbol, [...(holdings.get(symbol) ?? []), { securityId, from, order: taken++ }]);
     current.set(securityId, symbol);
   };
-  const known = new Set(symbols);
+  const traded = new Set(symbols);
+  const known = new Set(traded);
   for (const c of changes) known.add(c.oldSymbol).add(c.newSymbol);
   for (const r of reuses) known.add(r.symbol);
   for (const symbol of known) hold(symbol, securityIdOf(symbol), FOREVER_AGO);
@@ -155,6 +157,9 @@ export function planSecurities(
   const rename = (c: SymbolChange) => {
     const securityId = holderOn(c.oldSymbol, c.effective);
     if (current.get(securityId) === c.newSymbol) return; // already its symbol: a repeated listing
+    // NSE can date a change after the new symbol's first bars. With no bars to join, it would only cut those in two.
+    const hasBars = [...holdings].some(([symbol, held]) => traded.has(symbol) && held.some((h) => h.securityId === securityId));
+    if (!hasBars && traded.has(c.newSymbol)) return;
     hold(c.newSymbol, securityId, c.effective);
   };
   const reuse = ({ symbol, date }: SymbolReuse) => {

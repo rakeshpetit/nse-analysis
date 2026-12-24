@@ -186,6 +186,8 @@ renames are known and every symbol is its own Security.
   take the new one. Two changes on one day (A→B, B→C) are followed to the end, in whatever order NSE
   lists them. A change from before the window is ignored: it can join no bar in the window, and NSE
   has since reused some of those symbols for other companies.
+- A change whose old symbol has no Daily Bars is ignored: it joins nothing, and NSE sometimes dates it
+  after the new symbol's first bars (JACPL → JUBLCPL), which would cut one company in two.
 - A Corporate Action is attached to the Security that held its listed symbol, so one listed under the
   old symbol with a later ex-date, or the new symbol with an earlier one, still applies. An action
   NSE lists under both symbols counts once.
