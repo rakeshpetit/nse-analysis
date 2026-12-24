@@ -1,3 +1,5 @@
+import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -29,7 +31,7 @@ const namesBySymbol = async () =>
   );
 
 describe("build: Security names", () => {
-  it("records each Security's current name from the newest equity list, under its current symbol", async () => {
+  it("records each Security's current name from the newest equity list that has it, under its current symbol", async () => {
     await build(t.db, { startDate: START_DATE, referenceDir: path.join(fixtures, "names/reference") });
 
     const names = await namesBySymbol();
@@ -48,6 +50,20 @@ describe("build: Security names", () => {
     expect(names["MOVECO"]).toBeUndefined();
     expect(Object.keys(names).sort()).toEqual(["ABREL", "FLIPA", "NEWCHAIN"]);
     expect(rows[0].n).toBe(3); // the never-traded NOBARS has no Security, so no name
+  });
+
+  it("keeps the name of a company that has left the list, from an earlier month's list", async () => {
+    const referenceDir = await fs.mkdtemp(path.join(os.tmpdir(), "nse-names-"));
+    try {
+      await fs.mkdir(path.join(referenceDir, "equity-list"));
+      const list = (rows: string) => `SYMBOL,NAME OF COMPANY, SERIES\n${rows}\n`;
+      await fs.writeFile(path.join(referenceDir, "equity-list/2026-01-30.csv"), list("MOVECO,Moved Away Limited,EQ\nABREL,Old Name Limited,EQ"));
+      await fs.writeFile(path.join(referenceDir, "equity-list/2026-02-02.csv"), list("ABREL,New Name Limited,EQ"));
+      await build(t.db, { startDate: START_DATE, referenceDir });
+      expect(await namesBySymbol()).toMatchObject({ MOVECO: "Moved Away Limited", ABREL: "New Name Limited" });
+    } finally {
+      await fs.rm(referenceDir, { recursive: true, force: true });
+    }
   });
 
   it("records no names when there is no equity list, and the build still succeeds", async () => {

@@ -28,18 +28,16 @@ const PRICES: Record<string, (number | null)[]> = {
 };
 
 const ISINS = [
-  "symbol,isin",
-  "OLDNAME,INE001A01011",
-  "NEWNAME,INE001A01011",
-  "CUTCAP,INE002A01019",
-  "FIRST,INE003A01017",
-  "SECOND,INE003A01025",
-  "THIRD,INE003A01033",
-  "BOTHA,INE004A01015",
-  "BOTHB,INE004A01015",
-  "OTHERCO,INE005A01012",
-  "FUNDA,INF209KB17D5",
-  "FUNDB,INF209KB17D5",
+  "symbol,isin,name",
+  "OLDNAME,INE001A01011,OLDNAME Limited",
+  "NEWNAME,INE001A01011,NEWNAME Limited",
+  "CUTCAP,INE002A01019,CUTCAP Limited",
+  "FIRST,INE003A01017,FIRST Limited",
+  "SECOND,INE003A01025,SECOND Limited",
+  "THIRD,INE003A01033,THIRD Limited",
+  "BOTHA,INE004A01015,BOTHA Limited",
+  "BOTHB,INE004A01015,BOTHB Limited",
+  "OTHERCO,INE005A01012,OTHERCO Limited",
 ];
 
 let t: TestDb;
@@ -62,7 +60,7 @@ beforeAll(async () => {
     });
     await fs.writeFile(path.join(filesDir, `${day.replaceAll("-", "").toUpperCase()}.csv`), [header, ...rows].join("\n") + "\n");
   }
-  await fs.writeFile(path.join(referenceDir, "symbol-isins.csv"), ISINS.join("\n") + "\n");
+  await fs.writeFile(path.join(referenceDir, "past-companies.csv"), ISINS.join("\n") + "\n");
   await fs.writeFile(
     path.join(referenceDir, "equity-list/2024-10-11.csv"),
     "SYMBOL,NAME OF COMPANY, SERIES, ISIN NUMBER\nCUTCAPLTD,Cut Capital Limited,EQ,INE002A01027\n",
@@ -107,6 +105,19 @@ describe("probable renames", () => {
     expect(detail).toContain("INE002A01019, then INE002A01027");
     expect(detail).toContain("symbol_renamed,rename:CUTCAP:CUTCAPLTD:2024-10-10,");
     expect(detail).toContain("reject_rename,rename:CUTCAP:CUTCAPLTD:2024-10-10,");
+  });
+});
+
+describe("the Universe", () => {
+  it("has a company that has left NSE, on the days it traded, and no fund", async () => {
+    await buildWith();
+    const { rows } = await t.db.query(
+      "SELECT symbol, count(*)::int AS days, bool_and(in_universe) AS in_universe FROM adjusted.screen_factor WHERE symbol IN ('BOTHA', 'FUNDA') GROUP BY 1 ORDER BY 1",
+    );
+    expect(rows).toEqual([
+      { symbol: "BOTHA", days: 3, in_universe: true },
+      { symbol: "FUNDA", days: 2, in_universe: false },
+    ]);
   });
 });
 

@@ -9,7 +9,7 @@ import {
 } from "./adjustments";
 import { BENCHMARK_INDEX_NAME, FACTOR_START_DATE, JUMP_THRESHOLD, PRICE_STEP, RIGHTS_ENTITLEMENT_SYMBOL_PATTERN } from "./config";
 import { assertAddedActionsApply, assertRenamesApply, assertSymbolReusesApply, dismissBreaks, loadDecisions } from "./decisions";
-import { dropEmptySecurities, loadEquityNames, loadSecurities, loadSymbolChanges, writeSecurities, writeSecurityNames } from "./securities";
+import { dropEmptySecurities, loadCompanies, loadSecurities, loadSymbolChanges, writeSecurities, writeSecurityNames } from "./securities";
 import { withTransaction, type Db } from "./db";
 import { buildScreenFactors } from "./screenFactors";
 
@@ -430,7 +430,7 @@ export async function build(db: Db, opts: BuildOptions): Promise<BuildResult> {
     await assertSymbolReusesApply(client, symbolReuses);
     await assertRenamesApply(client, [...renames, ...decisions.filter((d) => d.kind === "reject_rename")]);
     await dropEmptySecurities(client);
-    await writeSecurityNames(client, opts.referenceDir ? await loadEquityNames(opts.referenceDir) : new Map());
+    await writeSecurityNames(client, opts.referenceDir ? await loadCompanies(opts.referenceDir) : new Map());
     await client.query(ISSUE_SIZES, [opts.startDate]);
     await client.query(BENCHMARK_CLOSES, [opts.startDate, BENCHMARK_INDEX_NAME]);
     const securities = await loadSecurities(client);

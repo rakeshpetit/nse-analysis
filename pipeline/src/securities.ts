@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { parse } from "csv-parse/sync";
 import type pg from "pg";
-import { isoDate } from "./adjustments";
+import { isoDate, readIfExists } from "./adjustments";
 
 /** A date before every other, for "since the beginning". Postgres accepts it as a date. */
 export const FOREVER_AGO = "-infinity";
@@ -38,18 +38,17 @@ export interface SymbolHolding {
 /** Plain ordering: ISO dates and "-infinity" compare right as text, but localeCompare ignores the "-". */
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** The newest `.csv` by file name under `reference/<subdir>/`, or undefined when there is none. */
-async function newestSnapshot(referenceDir: string, subdir: string): Promise<string | undefined> {
+/** Every `.csv` under `reference/<subdir>/`, oldest first by file name. */
+async function snapshots(referenceDir: string, subdir: string): Promise<string[]> {
   const dir = path.join(referenceDir, subdir);
   let names: string[];
   try {
     names = await fs.readdir(dir);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw err;
   }
-  const latest = names.filter((n) => n.endsWith(".csv")).sort().at(-1);
-  return latest === undefined ? undefined : path.join(dir, latest);
+  return names.filter((n) => n.endsWith(".csv")).sort().map((n) => path.join(dir, n));
 }
 
 /** A NSE CSV snapshot as records keyed by trimmed, upper-cased header: values may carry padding. */
@@ -72,7 +71,7 @@ const SYMBOL_CHANGE_COLUMNS = ["OLD SYMBOL", "NEW SYMBOL", "EFFECTIVE DATE"];
  * symbol may since have been reused by another company.
  */
 export async function loadSymbolChanges(referenceDir: string, startDate: string): Promise<SymbolChange[]> {
-  const file = await newestSnapshot(referenceDir, "symbol-changes");
+  const file = (await snapshots(referenceDir, "symbol-changes")).at(-1);
   if (file === undefined) return [];
   const records = await readCsvRecords(file);
   const changes: SymbolChange[] = [];
@@ -255,43 +254,53 @@ export async function dropEmptySecurities(client: pg.PoolClient): Promise<void> 
 
 const EQUITY_LIST_COLUMNS = ["SYMBOL", "NAME OF COMPANY"];
 
+/** Companies NSE's equity list no longer has, by symbol: `symbol,isin,name`, one row per ISIN. */
+const PAST_COMPANIES_FILE = "past-companies.csv";
+
+/** A symbol that is or was a listed company's. */
+export interface Company {
+  name: string;
+  isins: Set<string>;
+}
+
 /**
- * Company names by symbol from the newest `reference/equity-list/*.csv` by file name (NSE's
- * `EQUITY_L.csv`: header cells and values may carry padding). A missing snapshot means no names are known.
+ * Every symbol known to be a company's: those in the committed file of past companies, and those
+ * in any `reference/equity-list/*.csv` (NSE's `EQUITY_L.csv`: header cells and values may carry
+ * padding). The newest name wins. `fetch` saves a list each day, so one a month is read.
  */
-export async function loadEquityNames(referenceDir: string): Promise<Map<string, string>> {
-  const file = await newestSnapshot(referenceDir, "equity-list");
-  if (file === undefined) return new Map();
-  const records = await readCsvRecords(file);
-  const result = new Map<string, string>();
-  for (const [i, r] of records.entries()) {
-    for (const c of EQUITY_LIST_COLUMNS) if (!(c in r)) throw new Error(`${file} row ${i + 2}: missing column "${c}"`);
-    const [symbol, name] = [r["SYMBOL"]!, r["NAME OF COMPANY"]!];
-    if (symbol !== "" && name !== "") result.set(symbol, name);
+export async function loadCompanies(referenceDir: string): Promise<Map<string, Company>> {
+  const companies = new Map<string, Company>();
+  const add = (symbol: string, name: string, isin: string | undefined) => {
+    if (symbol === "" || name === "") return;
+    const isins = companies.get(symbol)?.isins ?? new Set();
+    companies.set(symbol, { name, isins: isin ? isins.add(isin) : isins });
+  };
+
+  const past = (await readIfExists(path.join(referenceDir, PAST_COMPANIES_FILE))) ?? "";
+  const pastRows: Record<string, string>[] = parse(past, { columns: true, skip_empty_lines: true, trim: true });
+  for (const r of pastRows) add(r.symbol!, r.name!, r.isin);
+
+  const lastOfMonth = new Map((await snapshots(referenceDir, "equity-list")).map((f) => [path.basename(f).slice(0, 7), f]));
+  for (const file of lastOfMonth.values()) {
+    for (const [i, r] of (await readCsvRecords(file)).entries()) {
+      for (const c of EQUITY_LIST_COLUMNS) if (!(c in r)) throw new Error(`${file} row ${i + 2}: missing column "${c}"`);
+      add(r["SYMBOL"]!, r["NAME OF COMPANY"]!, r["ISIN NUMBER"]);
+    }
   }
-  return result;
-}
-
-/** The ISIN of every symbol in the newest `reference/equity-list/*.csv`. */
-export async function loadEquityIsins(referenceDir: string): Promise<{ symbol: string; isin: string }[]> {
-  const file = await newestSnapshot(referenceDir, "equity-list");
-  if (file === undefined) return [];
-  return (await readCsvRecords(file))
-    .map((r) => ({ symbol: r["SYMBOL"] ?? "", isin: r["ISIN NUMBER"] ?? "" }))
-    .filter((r) => r.symbol !== "" && r.isin !== "");
+  return companies;
 }
 
 /**
- * Records each Security's current name: the list's name for the symbol it trades under now.
- * Names listed for other symbols (retired ones, companies with no Daily Bars) are not used.
+ * Records the name of each Security that is or was a listed company: the one for its last symbol.
+ * A Security whose symbol went to another company has none, because the name would be the other's.
  */
-export async function writeSecurityNames(client: pg.PoolClient, namesBySymbol: Map<string, string>): Promise<void> {
+export async function writeSecurityNames(client: pg.PoolClient, companies: Map<string, Company>): Promise<void> {
   await client.query(
     `INSERT INTO core.security_name (security_id, name)
      SELECT s.security_id, n.name
      FROM core.security_symbol s
      JOIN unnest($1::text[], $2::text[]) AS n(symbol, name) ON n.symbol = s.symbol
      WHERE s.to_date = 'infinity'`,
-    [[...namesBySymbol.keys()], [...namesBySymbol.values()]],
+    [[...companies.keys()], [...companies.values()].map((c) => c.name)],
   );
 }

@@ -206,7 +206,7 @@ renames are known and every symbol is its own Security.
 - NSE's symbol change list lacks some renames. `yarn review` lists two Securities as
   `rename:OLD:NEW:DATE` when one's Daily Bars end before the other's begin and their ISINs name the same
   company's equity (`INE`, the issuer code, `01`). ISINs come from the newest Equity List and from
-  `reference/symbol-isins.csv`, which keeps those of symbols that are gone. `symbol_renamed` joins the
+  `reference/past-companies.csv`, which keeps those of symbols that are gone. `symbol_renamed` joins the
   pair; `reject_rename` keeps it apart, for shares cancelled or relisted at another price.
 - A Security's ID is derived from its first symbol, so it can change if a newer snapshot reveals an
   earlier rename inside the window.
@@ -253,9 +253,12 @@ Inputs live under `reference/` (never edited by the pipeline; the snapshots `fet
 git-ignored, `action-interpretations.csv` is tracked):
 
 - `symbol-changes/*.csv`: NSE's symbol changes (see "Securities and renames").
-- `equity-list/*.csv`: NSE's `EQUITY_L.csv`. `build` records each Security's current name (the
-  list's `NAME OF COMPANY` for the symbol it trades under now) in `core.security_name` from the
-  newest file by name. A Security whose symbol is not in the list, or no list at all, has no name.
+- `equity-list/*.csv`: NSE's `EQUITY_L.csv`, the companies listed when it was fetched.
+- `past-companies.csv` (tracked): the companies that left the list, or changed symbol, before the first
+  list was fetched, collected from NSE's Corporate Actions and older Raw Files.
+  `build` writes each company's name to `core.security_name`, by the symbol it last traded under, from
+  this file and the last equity list of every month; the newest name wins. A Security in none of them,
+  such as an ETF, has no name.
 - `corporate-actions/*.json`: verbatim NSE corporate-actions API responses (a JSON
   array with `symbol`, `subject`, `exDate`). The newest file by name is used, e.g.
   `2025-09-01.json`; `yarn fetch` saves one. Only ex-dates
@@ -364,8 +367,8 @@ counts touches and sometimes contradicts the prices. A day whose member is missi
 BE 2% hits, and `yarn review` lists it as information.
 
 Each row also carries that day's Adjusted `close` and `series`, and `in_universe`: whether the Security
-is in NSE's equity list (it has a `core.security_name`), which keeps ETFs and other funds out. The
-newest list is used for every day.
+is or was a listed company (it has a `core.security_name`), which keeps ETFs and other funds out.
+A company that has since left NSE is in the Universe on the days it traded.
 
 ```sql
 SELECT symbol, sharpe_return_1y, beta_1y FROM adjusted.screen_factor
