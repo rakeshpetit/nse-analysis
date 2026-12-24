@@ -4,6 +4,7 @@ import { parse } from "csv-parse/sync";
 import { unzipSync } from "fflate";
 import { withTransaction, type Db } from "./db";
 import { PR_DIR } from "./config";
+import { rawFilePaths } from "./rawFiles";
 
 export interface LoadOptions {
   filesDir: string;
@@ -98,11 +99,7 @@ function prArchiveDate(relPath: string): string | undefined {
  * they use other layouts (ADR 0002). Files are only ever read, never deleted.
  */
 async function listRawFiles(dir: string, startDate: string, dateOf: (relPath: string) => string | undefined): Promise<string[]> {
-  const entries = await fs.readdir(dir, { recursive: true });
-  return entries
-    .map((e) => e.split(path.sep).join("/"))
-    .filter((e) => (dateOf(e) ?? "") >= startDate)
-    .sort();
+  return (await rawFilePaths(dir)).filter((e) => (dateOf(e) ?? "") >= startDate).sort();
 }
 
 interface CsvRecord {
@@ -257,13 +254,28 @@ export interface LoadResult {
   rows: number;
 }
 
+/** Drops the Staged Rows of files that are gone, so they cannot contradict the files that replaced them. */
+async function unstageMissing(db: Db, layouts: Layout[], relPaths: string[]): Promise<void> {
+  for (const { table } of layouts) {
+    await db.query(
+      `DELETE FROM ${table} staged WHERE NOT EXISTS (SELECT 1 FROM unnest($1::text[]) kept WHERE kept = staged.source_file)`,
+      [relPaths],
+    );
+  }
+}
+
 export async function load(db: Db, opts: LoadOptions): Promise<LoadResult> {
   const result: LoadResult = { files: 0, rows: 0 };
-  for (const [dateOf, stage] of [[bhavcopyFileDate, stageBhavcopy], [prArchiveDate, stagePrArchive]] as const) {
-    for (const relPath of await listRawFiles(opts.filesDir, opts.startDate, dateOf)) {
+  for (const { dateOf, stage, layouts } of [
+    { dateOf: bhavcopyFileDate, stage: stageBhavcopy, layouts: [BHAVCOPY] },
+    { dateOf: prArchiveDate, stage: stagePrArchive, layouts: [MARKET_CAP, PRICE_DATA, PRICE_BAND] },
+  ]) {
+    const relPaths = await listRawFiles(opts.filesDir, opts.startDate, dateOf);
+    for (const relPath of relPaths) {
       result.rows += await stage(db, opts.filesDir, relPath);
       result.files += 1;
     }
+    await unstageMissing(db, layouts, relPaths);
   }
   return result;
 }

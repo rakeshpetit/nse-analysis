@@ -10,6 +10,9 @@ export const FACTOR_START_DATE = "2025-10-01";
 /** Where PR Archives live under the Raw Files directory. */
 export const PR_DIR = "pr";
 
+/** Replaced files that did not come from NSE as they are, under the Raw Files directory. Never read. */
+export const LEGACY_DIR = "legacy";
+
 /** The Index Closes name of the Benchmark, matched whole and ignoring case. */
 export const BENCHMARK_INDEX_NAME = "Nifty 50";
 

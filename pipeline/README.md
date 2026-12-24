@@ -54,6 +54,10 @@ Run from `pipeline/`:
   (`reference/corporate-actions/YYYY-MM-DD.json`, named by today's date), `symbolchange.csv` (`reference/symbol-changes/`) and
   `namechange.csv` (`reference/name-changes/`) and `EQUITY_L.csv` (`reference/equity-list/`), named by date.
   Nothing reads the name changes yet.
+- **An older range.** `yarn fetch --from 2019-10-01 --to 2024-08-31` asks for every day in the range that has
+  no file, and for the PR Archive of each day that has a bhavcopy. It saves no Reference Snapshots. If it is
+  interrupted, run it again.
+- `files/legacy/` holds replaced files that didn't come from NSE as they are. Neither `fetch` nor `load` reads it.
 - Existing files are never overwritten, so a second run straight after downloads nothing new.
 - Requests carry a browser-like User-Agent and are at least two seconds apart.
 - **Chrome.** NSE refuses the corporate actions list to other clients, so `fetch` needs Google Chrome for

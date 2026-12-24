@@ -1,4 +1,5 @@
 import path from "node:path";
+import { parseArgs } from "node:util";
 import { PENDING_FILE } from "./adjustments";
 import { build } from "./build";
 import { daily, formatSummary } from "./daily";
@@ -21,7 +22,7 @@ import {
 } from "./review";
 
 /** Downloads new Raw Files and today's Reference Snapshots; prints what happened and returns whether all went well. */
-async function fetchAll(): Promise<boolean> {
+async function fetchAll(fill?: { from: string; to: string }): Promise<boolean> {
   const result = await fetchInputs({
     filesDir: FILES_DIR,
     referenceDir: REFERENCE_DIR,
@@ -29,15 +30,27 @@ async function fetchAll(): Promise<boolean> {
     today: todayIst(),
     http: nseHttp(),
     delayMs: NSE_REQUEST_GAP_MS,
+    fill,
   });
   const lines = formatFetchResult(result);
   for (const line of lines) (result.failures.length > 0 ? console.warn : console.log)(line);
   return result.failures.length === 0;
 }
 
+/** The dates of `fetch --from 2019-10-01 --to 2024-08-31`; undefined for a plain `fetch`. */
+function fillRange(args: string[]): { from: string; to: string } | undefined {
+  const { from, to } = parseArgs({ args, options: { from: { type: "string" }, to: { type: "string" } } }).values;
+  if (from === undefined && to === undefined) return undefined;
+  for (const date of [from, to]) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? "") || Number.isNaN(Date.parse(date!))) throw new Error("fetch needs both --from and --to, as YYYY-MM-DD");
+  }
+  if (from! > to!) throw new Error(`--from ${from} is after --to ${to}`);
+  return { from: from!, to: to! };
+}
+
 const commands = {
   async fetch() {
-    if (!(await fetchAll())) process.exitCode = 1;
+    if (!(await fetchAll(fillRange(process.argv.slice(3))))) process.exitCode = 1;
   },
   async migrate(db: Db) {
     const applied = await migrate(db, MIGRATIONS_DIR);

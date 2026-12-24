@@ -1,6 +1,8 @@
+import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { load } from "../src/load";
 import { START_DATE } from "../src/config";
 import { createTestDb, type TestDb } from "./testDb";
@@ -75,5 +77,25 @@ describe("load", () => {
 
     expect(first).toHaveLength(5); // 4 + 1 data rows in the two September files
     expect(second).toEqual(first);
+  });
+
+  describe("when Raw Files are moved to files/legacy/", () => {
+    let dir: string;
+    beforeEach(async () => {
+      dir = await fs.mkdtemp(path.join(os.tmpdir(), "load-test-"));
+      await fs.cp(filesDir, dir, { recursive: true });
+    });
+    afterEach(() => fs.rm(dir, { recursive: true, force: true }));
+
+    it("drops their Staged Rows and doesn't read them there", async () => {
+      await load(t.db, { filesDir: dir, startDate });
+      await fs.mkdir(path.join(dir, "legacy", "2024", "SEP"), { recursive: true });
+      await fs.rename(path.join(dir, "2024", "SEP", "03SEP2024.csv"), path.join(dir, "legacy", "2024", "SEP", "03SEP2024.csv"));
+
+      await load(t.db, { filesDir: dir, startDate });
+
+      const { rows } = await t.db.query("SELECT DISTINCT source_file FROM staged.bhavcopy_row");
+      expect(rows).toEqual([{ source_file: "2024/SEP/02SEP2024.csv" }]);
+    });
   });
 });

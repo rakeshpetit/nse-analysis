@@ -125,6 +125,40 @@ describe("bhavcopies", () => {
   });
 });
 
+describe("filling an older range", () => {
+  const fill = { from: "2026-10-01", to: "2026-10-05" };
+  const days = { "2026-10-01": bhavcopy("01-Oct-2026"), "2026-10-05": bhavcopy("05-Oct-2026"), "2026-10-06": bhavcopy("06-Oct-2026") };
+  const archives = { "2026-10-01": prZip("01102026"), "2026-10-05": prZip("05102026") };
+
+  it("asks for every day in the range, however new the newest file is, and nothing outside it", async () => {
+    const { http, requests } = nse(days, {}, archives);
+
+    const result = await fetchInputs(options(http, { fill }));
+
+    expect(result.saved.map((f) => path.basename(f))).toEqual(["01OCT2026.csv", "05OCT2026.csv", "PR011026.zip", "PR051026.zip"]);
+    expect(result.noFile).toEqual(["2026-10-02", "2026-10-03", "2026-10-04"]);
+    // five bhavcopies, two PR Archives (only days that have a bhavcopy) and no Reference Snapshot
+    expect(requests).toHaveLength(7);
+  });
+
+  it("carries on where an interrupted run stopped", async () => {
+    await fetchInputs(options(nse(days, { "05102026": new Error("reset") }, archives).http, { fill }));
+
+    const result = await fetchInputs(options(nse(days, {}, archives).http, { fill }));
+
+    expect(result.saved.map((f) => path.basename(f))).toEqual(["05OCT2026.csv", "PR051026.zip"]);
+  });
+});
+
+it("ignores files/legacy/ when looking for the newest file", async () => {
+  await fs.mkdir(path.join(filesDir, "legacy", "2026", "NOV"), { recursive: true });
+  await fs.writeFile(path.join(filesDir, "legacy", "2026", "NOV", "30NOV2026.csv"), bhavcopy("30-Nov-2026"));
+
+  const result = await fetchInputs(options(nse({ "2026-11-09": bhavcopy("09-Nov-2026") }).http));
+
+  expect(result.saved).toContain(path.join("files", "2026", "NOV", "09NOV2026.csv"));
+});
+
 describe("Reference Snapshots", () => {
   it("saves today's corporate actions, symbol changes, name changes and equity list verbatim, named by date", async () => {
     const { http, requests } = nse({});

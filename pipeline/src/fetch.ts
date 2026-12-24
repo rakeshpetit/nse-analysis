@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { unzipSync } from "fflate";
 import { PR_DIR } from "./config";
+import { rawFilePaths } from "./rawFiles";
 
 export interface HttpResponse {
   status: number;
@@ -21,6 +22,11 @@ export interface FetchOptions {
   http: Http;
   /** Pause before each request after the first, so NSE is not hammered. */
   delayMs: number;
+  /**
+   * Fills an older range instead: every day in it without a file is asked for, both dates included,
+   * and Reference Snapshots are left alone. `startDate` and `today` are then not used.
+   */
+  fill?: { from: string; to: string };
   /** Waits for the given milliseconds. Defaults to a real timer; tests pass a recorder. */
   sleep?: (ms: number) => Promise<void>;
 }
@@ -79,7 +85,7 @@ function isZip(body: Buffer): boolean {
 /** The date of the newest `DDMONYYYY.csv` Raw File under `dir` on or after startDate, if any. */
 async function latestRawFileDate(dir: string, startDate: string): Promise<string | undefined> {
   let latest: string | undefined;
-  const entries = await fs.readdir(dir, { recursive: true }).catch(() => [] as string[]);
+  const entries = await rawFilePaths(dir).catch(() => [] as string[]);
   for (const entry of entries) {
     const m = /(?:^|[\\/])(\d{2})([A-Z]{3})(\d{4})\.csv$/.exec(entry);
     const month = m ? MONTHS.indexOf(m[2]!) : -1;
@@ -104,7 +110,7 @@ async function latestPrArchiveDate(filesDir: string): Promise<string | undefined
 /** The Trading Days of the bhavcopies on disk. */
 async function bhavcopyDays(filesDir: string): Promise<Set<string>> {
   const days = new Set<string>();
-  const entries = await fs.readdir(filesDir, { recursive: true }).catch(() => [] as string[]);
+  const entries = await rawFilePaths(filesDir).catch(() => [] as string[]);
   for (const entry of entries) {
     if (!entry.endsWith(".csv")) continue;
     const handle = await fs.open(path.join(filesDir, entry));
@@ -216,7 +222,8 @@ export async function fetchInputs(opts: FetchOptions): Promise<FetchResult> {
 
   const latest = await latestRawFileDate(opts.filesDir, opts.startDate);
   const first = latest === undefined ? opts.startDate : [opts.startDate, addDays(latest, 1 - LOOKBACK_DAYS)].sort().at(-1)!;
-  for (let day = first; day <= opts.today; day = addDays(day, 1)) {
+  const lastDay = opts.fill?.to ?? opts.today;
+  for (let day = opts.fill?.from ?? first; day <= lastDay; day = addDays(day, 1)) {
     const target = path.join(opts.filesDir, rawFilePath(day));
     if (await exists(target)) continue;
     try {
@@ -241,8 +248,8 @@ export async function fetchInputs(opts: FetchOptions): Promise<FetchResult> {
   const lookbackFrom = latestPr === undefined ? opts.startDate : addDays(latestPr, 1 - LOOKBACK_DAYS);
   // A backfill is long enough for a request to fail well before the look-back window.
   const tradingDays = await bhavcopyDays(opts.filesDir);
-  for (let day = opts.startDate; day <= opts.today; day = addDays(day, 1)) {
-    if (day < lookbackFrom && !tradingDays.has(day)) continue;
+  for (let day = opts.fill?.from ?? opts.startDate; day <= lastDay; day = addDays(day, 1)) {
+    if ((opts.fill || day < lookbackFrom) && !tradingDays.has(day)) continue;
     const target = path.join(opts.filesDir, prArchivePath(day));
     if (await exists(target)) continue;
     try {
@@ -259,6 +266,7 @@ export async function fetchInputs(opts: FetchOptions): Promise<FetchResult> {
     }
   }
 
+  if (opts.fill) return result;
   for (const snapshot of SNAPSHOTS) {
     const rel = path.join(snapshot.dir, `${opts.today}.${snapshot.ext}`);
     const target = path.join(opts.referenceDir, rel);
