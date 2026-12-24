@@ -6,7 +6,8 @@
   margin-bottom: 1.5rem;
 }
 
-.settings label {
+.settings label,
+.settings .field {
   display: grid;
   gap: 0.25rem;
   color: var(--muted);

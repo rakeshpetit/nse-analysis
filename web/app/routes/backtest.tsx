@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { data, Form, Link, redirect } from "react-router";
 import { runBacktest, type Backtest, type BacktestMonth, type BacktestNote, type SkipReason } from "../backtest";
 import { parseBacktestSettings } from "../backtestSettings";
+import { DatePicker } from "../DatePicker";
 import { backtestMarket, benchmarkCloses, factorDays, firstMarketCapDay, getDb } from "../data.server";
 import {
   changeDirection,
@@ -108,14 +109,22 @@ export default function BacktestPage({ loaderData }: Route.ComponentProps) {
             {limitParams.map(([param, value]) => (
               <input key={param} type="hidden" name={param} value={value} />
             ))}
-            <label>
-              Start date
-              <input type="date" name="start" defaultValue={parsed.entered.start} />
-            </label>
-            <label>
-              End date
-              <input type="date" name="end" defaultValue={parsed.entered.end} />
-            </label>
+            <DatePicker
+              label="Start date"
+              name="start"
+              defaultValue={parsed.entered.start}
+              tradingDays={parsed.tradableDays}
+              className={styles.field}
+              fallback={<input type="date" name="start" defaultValue={parsed.entered.start} />}
+            />
+            <DatePicker
+              label="End date"
+              name="end"
+              defaultValue={parsed.entered.end}
+              tradingDays={parsed.tradableDays}
+              className={styles.field}
+              fallback={<input type="date" name="end" defaultValue={parsed.entered.end} />}
+            />
             <label>
               Number of stocks
               <input className={styles.count} type="number" name="stocks" defaultValue={parsed.entered.stocks} />

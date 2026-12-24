@@ -1,4 +1,5 @@
 import { data, Form, Link, redirect } from "react-router";
+import { DatePicker } from "../DatePicker";
 import { getDb, screenResult } from "../data.server";
 import { formatCrore, formatDay, formatPercent, formatPositiveDays, formatPrice, formatRatio, formatTurnover } from "../format";
 import {
@@ -94,7 +95,8 @@ export default function ScreenPage({ loaderData }: Route.ComponentProps) {
             className={styles.layout}
             onChange={(e) => {
               // requestSubmit, unlike useSubmit, holds back a non-numeric limit.
-              if (e.target instanceof HTMLSelectElement) e.currentTarget.requestSubmit();
+              // The calendar's month and year choices have no name.
+              if (e.target instanceof HTMLSelectElement && e.target.name) e.currentTarget.requestSubmit();
             }}
           >
             <details className={styles.filters}>
@@ -128,17 +130,25 @@ export default function ScreenPage({ loaderData }: Route.ComponentProps) {
               </div>
             </details>
             <div className={styles.controls}>
-              <label>
-                Trading Day{" "}
-                {/* Keyed so that back and forward navigation resets the choice shown. */}
-                <select key={tradeDate} name="date" defaultValue={tradeDate}>
-                  {tradingDays.map((day) => (
-                    <option key={day} value={day}>
-                      {formatDay(day)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {/* Keyed so that back and forward navigation resets the choice shown. */}
+              <DatePicker
+                key={tradeDate}
+                label="Trading Day"
+                name="date"
+                defaultValue={tradeDate}
+                tradingDays={tradingDays}
+                className={styles.tradingDay}
+                submitOnPick
+                fallback={
+                  <select name="date" defaultValue={tradeDate}>
+                    {tradingDays.map((day) => (
+                      <option key={day} value={day}>
+                        {formatDay(day)}
+                      </option>
+                    ))}
+                  </select>
+                }
+              />
               <label>
                 Show{" "}
                 <select key={shownCount} name="show" defaultValue={shownCount}>

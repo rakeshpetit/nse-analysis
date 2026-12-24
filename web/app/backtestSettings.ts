@@ -15,6 +15,8 @@ export interface ParsedBacktestSettings {
   /** Undefined when there are errors. */
   settings: BacktestSettings | undefined;
   errors: string[];
+  /** The Trading Days a Backtest can start or end on, oldest first. */
+  tradableDays: string[];
   /** Parameters repeating a default, which the URL leaves out. */
   redundantParams: BacktestParam[];
 }
@@ -97,5 +99,5 @@ export function parseBacktestSettings(
     errors.length === 0
       ? { startDay: startDay!, endDay: endDay!, stockCount: stockCount!, exitRank: exitRank!, seed }
       : undefined;
-  return { entered, settings, errors, redundantParams };
+  return { entered, settings, errors, tradableDays: factorDays.filter((day) => day >= firstDay), redundantParams };
 }
