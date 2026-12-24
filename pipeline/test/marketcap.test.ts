@@ -163,9 +163,10 @@ describe("build: Issue Size", () => {
   });
 
   it("gives every EQ and BE Security in the Market Cap File an Issue Size for that day", async () => {
+    // SETFNIF50 is an ETF, which Market Cap Files leave out.
     const { rows } = await t.db.query(
       `SELECT b.symbol FROM core.daily_bar b
-       WHERE b.trade_date = '2026-11-11' AND b.series IN ('EQ', 'BE')
+       WHERE b.trade_date = '2026-11-11' AND b.series IN ('EQ', 'BE') AND b.symbol <> 'SETFNIF50'
          AND NOT EXISTS (SELECT 1 FROM core.issue_size i WHERE i.security_id = b.security_id AND i.trade_date = b.trade_date)`,
     );
 

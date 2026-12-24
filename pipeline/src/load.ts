@@ -142,6 +142,8 @@ const PRICE_DATA: Layout = {
   columns: PRICE_DATA_COLUMNS,
   relaxColumns: true,
 };
+/** The same member's EQ and BE lines that the day's Bhavcopy leaves out (pipeline/README.md, "PR Archives"). */
+const OMITTED_PRICES: Layout = { ...PRICE_DATA, table: "staged.omitted_price_row" };
 
 function parseCsv(text: string, name: string, layout: Layout): CsvRecord[] {
   const records = parse(text, {
@@ -211,7 +213,21 @@ function indexRows(rows: CsvRecord[]): CsvRecord[] {
   return rows.filter((r) => r.record[isIndex]?.trim() === "Y" && r.record[symbol]?.trim() === "");
 }
 
-/** Stages the Market Cap File and Index Closes of one PR Archive, read straight from the zip. */
+/** The EQ and BE rows of the price-data member whose symbol has none in the day's staged Bhavcopy. */
+async function omittedRows(db: Db, rows: CsvRecord[], day: string): Promise<CsvRecord[]> {
+  const [year, month, dayOfMonth] = day.split("-") as [string, string, string];
+  const mon = MONTHS[Number(month) - 1]!;
+  const { rows: staged } = await db.query<{ symbol: string }>(
+    `SELECT btrim(symbol) AS symbol FROM staged.bhavcopy_row WHERE source_file = $1 AND btrim(series) IN ('EQ', 'BE')`,
+    [`${year}/${mon}/${dayOfMonth}${mon}${year}.csv`],
+  );
+  const inBhavcopy = new Set(staged.map((r) => r.symbol));
+  const symbol = PRICE_DATA_COLUMNS.indexOf("symbol");
+  const series = PRICE_DATA_COLUMNS.indexOf("series");
+  return rows.filter((r) => ["EQ", "BE"].includes(r.record[series]?.trim() ?? "") && !inBhavcopy.has(r.record[symbol]!.trim()));
+}
+
+/** Stages the Market Cap File, Index Closes, price bands and omitted prices of one PR Archive, read straight from the zip. */
 async function stagePrArchive(db: Db, filesDir: string, relPath: string): Promise<number> {
   const zip = await fs.readFile(path.join(filesDir, relPath));
   let members: [string, Uint8Array][];
@@ -222,7 +238,7 @@ async function stagePrArchive(db: Db, filesDir: string, relPath: string): Promis
   }
   if (members.length === 0) throw new Error(`${relPath}: has neither a Market Cap File nor a price-data member`);
 
-  const stagings = members.map<Staging>(([name, bytes]) => {
+  const stagings = (await Promise.all(members.map(async ([name, bytes]): Promise<Staging | Staging[]> => {
     const text = Buffer.from(bytes).toString("utf8");
     const priceBand = PRICE_BAND_MEMBER.exec(name);
     if (priceBand) {
@@ -236,13 +252,15 @@ async function stagePrArchive(db: Db, filesDir: string, relPath: string): Promis
     const priceData = PRICE_DATA_MEMBER.exec(name);
     if (!priceData) return { layout: MARKET_CAP, rows: parseCsv(text, `${relPath}:${name}`, MARKET_CAP) };
     const [, day, month, year] = priceData;
-    return {
-      layout: PRICE_DATA,
-      rows: indexRows(parseCsv(text, `${relPath}:${name}`, PRICE_DATA)),
-      // the member has no date column
-      extra: { trade_date: { type: "date", value: `20${year}-${month}-${day}` } },
-    };
-  });
+    const rows = parseCsv(text, `${relPath}:${name}`, PRICE_DATA);
+    // the member has no date column
+    const tradeDate = `20${year}-${month}-${day}`;
+    const extra = { trade_date: { type: "date", value: tradeDate } };
+    return [
+      { layout: PRICE_DATA, rows: indexRows(rows), extra },
+      { layout: OMITTED_PRICES, rows: await omittedRows(db, rows, tradeDate), extra },
+    ];
+  }))).flat();
   // An archive that loses its price-band member must not keep rows staged from an earlier load.
   if (!stagings.some((s) => s.layout === PRICE_BAND)) stagings.push({ layout: PRICE_BAND, rows: [], extra: { trade_date: { type: "date", value: "1970-01-01" } } });
   return stageFile(db, relPath, stagings);
@@ -268,7 +286,7 @@ export async function load(db: Db, opts: LoadOptions): Promise<LoadResult> {
   const result: LoadResult = { files: 0, rows: 0 };
   for (const { dateOf, stage, layouts } of [
     { dateOf: bhavcopyFileDate, stage: stageBhavcopy, layouts: [BHAVCOPY] },
-    { dateOf: prArchiveDate, stage: stagePrArchive, layouts: [MARKET_CAP, PRICE_DATA, PRICE_BAND] },
+    { dateOf: prArchiveDate, stage: stagePrArchive, layouts: [MARKET_CAP, PRICE_DATA, OMITTED_PRICES, PRICE_BAND] },
   ]) {
     const relPaths = await listRawFiles(opts.filesDir, opts.startDate, dateOf);
     for (const relPath of relPaths) {

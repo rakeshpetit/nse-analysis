@@ -118,14 +118,18 @@ missing values. `load` reads that layout and rejects any other header.
 
 ## PR Archives
 
-`load` reads two members straight from each zip, extracting nothing to disk. A zip with neither is a
+`load` reads three members straight from each zip, extracting nothing to disk. A zip with neither is a
 failure. Their Staged Rows name the archive as `source_file`, with the line number in the member.
 
 - The **Market Cap File**, `mcap<ddmmyyyy>.csv` in any case (`MCAP…` in 2024). Every line goes to
   `staged.mcap_row`: values space-padded, dates like `11 NOV 2026`, three totals lines at the end.
 - The price-data member, `pd<ddmmyy>.csv` in 2024 and `pd<ddmmyyyy>.csv` later. Only its index lines
   (`IND_SEC` = `Y`, blank `SYMBOL`, the name in `SECURITY`) go to `staged.index_row`: the **Index
-  Closes**. The line has no date, so `trade_date` is the one in the member's name.
+  Closes**. The line has no date, so `trade_date` is the one in the member's name. EQ and BE lines whose
+  symbol is missing from that day's bhavcopy go to `staged.omitted_price_row`, and `build` makes Daily Bars
+  of them without a last price, average price or delivery figures. NSE's bhavcopy leaves out a few illiquid
+  companies on most days up to 2021 at least, most of Series BE on 13 April and 28 September 2020, and the
+  whole of 4 November 2021.
 
 `build` fills `core.issue_size`: one row per Security and Trading Day (the date inside the file) with
 its Issue Size and the file's `Market Cap(Rs.)`, for EQ and BE only. The symbol resolves to a Security

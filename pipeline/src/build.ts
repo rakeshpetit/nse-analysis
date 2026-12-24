@@ -40,6 +40,18 @@ export interface BuildResult {
 /** Trimmed text, with NSE's "no value" markers (blank, "-") as NULL. */
 const nullIfBlank = (col: string) => `NULLIF(NULLIF(btrim(${col}), ''), '-')`;
 
+/** Where staged.omitted_price_row holds a bar's values, by their staged.bhavcopy_row column. It has none of the others. */
+const OMITTED_PRICE_VALUES: Record<string, string> = {
+  prev_close: nullIfBlank("prev_cl_pr"),
+  open_price: nullIfBlank("open_price"),
+  high_price: nullIfBlank("high_price"),
+  low_price: nullIfBlank("low_price"),
+  close_price: nullIfBlank("close_price"),
+  ttl_trd_qnty: nullIfBlank("net_trdqty"),
+  turnover_lacs: `round(${nullIfBlank("net_trdval")}::numeric / 100000, 2)::text`,
+  no_of_trades: nullIfBlank("trades"),
+};
+
 /** Staged columns holding a bar's values, as named in staged.bhavcopy_row. */
 const VALUE_COLUMNS = [
   "prev_close",
@@ -67,7 +79,12 @@ const IN_SCOPE_ROWS = `
          to_date(btrim(date1), 'DD-Mon-YYYY') AS trade_date,
          ${VALUE_COLUMNS.map((c) => `${nullIfBlank(c)} AS ${c}`).join(", ")}
   FROM staged.bhavcopy_row
-  WHERE to_date(btrim(date1), 'DD-Mon-YYYY') >= $1::date`;
+  WHERE to_date(btrim(date1), 'DD-Mon-YYYY') >= $1::date
+  UNION ALL
+  SELECT source_file, line_number, btrim(symbol), btrim(series), trade_date,
+         ${VALUE_COLUMNS.map((c) => OMITTED_PRICE_VALUES[c] ?? "NULL").join(", ")}
+  FROM staged.omitted_price_row
+  WHERE trade_date >= $1::date`;
 
 /**
  * In-scope bars (EQ and BE only) with the Security each belongs to: the one holding the
