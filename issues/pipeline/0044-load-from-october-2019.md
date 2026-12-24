@@ -25,6 +25,14 @@ Part of #0042, which has the decisions and the measurements behind them.
 - [ ] Adjusted Prices from September 2024 on are unchanged, or each change is explained here
 - [ ] The number of open review items is recorded here
 
+## Decided so far
+
+- The user approved the 168 price-affecting interpretations on 24 Dec 2026. 430 of the 477 bonuses, splits and rights issues of the period fit that day's price move within 8%.
+- NSE's `faceVal` is today's, not the one on the ex-date. Four existing rights rows used it by mistake and are corrected: SIKKO 98, ABINFRA 37.5, DELPHIFX 191 and NARMADA 15.
+- Rights issues the text can't settle become Review Decisions (`reject_action` and `add_action`), which can only be added once the period is loaded:
+  - no price in the text, issued at ₹10: PATINTLOG (17 Feb 2021 and 28 Oct 2021), SIGMAADV (12 Jul 2021), TFL (4 Nov 2022)
+  - text shared with a company whose price differs: HERITGFOOD (20 Jan 2023, ₹5), GATECH and GATECHDVR (16 Jul 2024, ₹1), VINNY (14 Aug 2024, ₹2)
+
 ## Blocked by
 
 - #0043
