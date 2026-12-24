@@ -401,6 +401,8 @@ Nothing here changes prices; Review Decisions (below) are how a person rules on 
   large daily moves are genuine. No company's own symbol ends that way; symbols that only contain
   `-RE`, or have another hyphenated ending (`BAJAJ-AUTO`), are not affected. Their Daily Bars are kept,
   and a `dismiss_break` row for one fails the build like any other with no break to dismiss.
+  **One price step**: a move of Rs 0.05 or less at that day's prices (`PRICE_STEP` in `src/config.ts`) is
+  never a Suspected Break. In a share trading at Rs 0.20 it is a 25% change and says nothing.
   **After a gap**: when the previous Daily Bar is more than 14 days older (`RESUMED_TRADING_GAP_DAYS`
   in `src/config.ts`), the item says the Security resumed trading rather than jumped, shows the gap
   and offers the `symbol_reused` row. Its ID is still `break:SYMBOL:DATE`.

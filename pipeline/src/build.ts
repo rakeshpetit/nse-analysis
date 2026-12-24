@@ -7,7 +7,7 @@ import {
   type RejectedInterpretation,
   type SkippedAction,
 } from "./adjustments";
-import { BENCHMARK_INDEX_NAME, FACTOR_START_DATE, JUMP_THRESHOLD, RIGHTS_ENTITLEMENT_SYMBOL_PATTERN } from "./config";
+import { BENCHMARK_INDEX_NAME, FACTOR_START_DATE, JUMP_THRESHOLD, PRICE_STEP, RIGHTS_ENTITLEMENT_SYMBOL_PATTERN } from "./config";
 import { assertAddedActionsApply, assertRenamesApply, assertSymbolReusesApply, dismissBreaks, loadDecisions } from "./decisions";
 import { dropEmptySecurities, loadEquityNames, loadSecurities, loadSymbolChanges, writeSecurities, writeSecurityNames } from "./securities";
 import { withTransaction, type Db } from "./db";
@@ -236,7 +236,7 @@ async function flagPrevClose(client: pg.PoolClient): Promise<void> {
 
 async function buildReviewLeads(client: pg.PoolClient, jumpThreshold: number): Promise<void> {
   await client.query("TRUNCATE adjusted.suspected_break");
-  await client.query(SUSPECTED_BREAKS, [jumpThreshold, RIGHTS_ENTITLEMENT_SYMBOL_PATTERN]);
+  await client.query(SUSPECTED_BREAKS, [jumpThreshold, RIGHTS_ENTITLEMENT_SYMBOL_PATTERN, PRICE_STEP]);
   await client.query("TRUNCATE adjusted.action_without_jump");
   await client.query(ACTIONS_WITHOUT_JUMP, [jumpThreshold]);
 }
@@ -245,13 +245,13 @@ async function buildReviewLeads(client: pg.PoolClient, jumpThreshold: number): P
  * Suspected Breaks: Adjusted Prices already carry every applied Adjustment
  * Factor, so a move still bigger than the threshold (open or close against the
  * previous Daily Bar's close, up or down) is one no applied action explains.
- * Rights-entitlement tickers are left out (pipeline/README.md, "Review queue").
+ * Rights-entitlement tickers and moves of one price step are left out (pipeline/README.md, "Review queue").
  */
 const SUSPECTED_BREAKS = `
   INSERT INTO adjusted.suspected_break
     (security_id, symbol, trade_date, prev_trade_date, prev_close, open, close, open_change, close_change)
-  SELECT security_id, symbol, trade_date, prev_trade_date, prev_close, open, close,
-         open / prev_close - 1, close / prev_close - 1
+  SELECT security_id, pairs.symbol, trade_date, prev_trade_date, pairs.prev_close, pairs.open, pairs.close,
+         pairs.open / pairs.prev_close - 1, pairs.close / pairs.prev_close - 1
   FROM (
     SELECT security_id, symbol, trade_date, open, close,
            lag(trade_date) OVER w AS prev_trade_date,
@@ -259,9 +259,13 @@ const SUSPECTED_BREAKS = `
     FROM adjusted.daily_bar
     WINDOW w AS (PARTITION BY security_id ORDER BY trade_date)
   ) pairs
-  WHERE prev_close > 0
-    AND symbol !~ $2
-    AND (abs(open / prev_close - 1) > $1 OR abs(close / prev_close - 1) > $1)`;
+  JOIN core.daily_bar unadjusted USING (security_id, trade_date)
+  WHERE pairs.prev_close > 0
+    AND pairs.symbol !~ $2
+    AND (abs(pairs.open / pairs.prev_close - 1) > $1 OR abs(pairs.close / pairs.prev_close - 1) > $1)
+    AND (pairs.close = 0 OR round(
+      greatest(abs(pairs.open - pairs.prev_close), abs(pairs.close - pairs.prev_close)) * unadjusted.close / pairs.close, 4
+    ) > $3)`;
 
 /**
  * Applied actions with no visible jump (a rights issue at or above its prior

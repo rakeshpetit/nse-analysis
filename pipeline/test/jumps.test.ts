@@ -82,6 +82,11 @@ describe("Suspected Breaks", () => {
       expect(await breaksOf("STEADYCO")).toEqual([]);
     });
 
+    it("ignore a move of one price step, however large a share of the price", async () => {
+      expect(await breaksOf("ONESTEPCO")).toEqual([]);
+      expect(await breaksOf("TWOSTEPCO")).toEqual(["2024-10-11"]);
+    });
+
     it("leave out rights-entitlement tickers", async () => {
       expect(await breaksOf("RIGHTSCO-RE")).toEqual([]);
       expect(await breaksOf("RIGHTSCO-RE1")).toEqual([]);

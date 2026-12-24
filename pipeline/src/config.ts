@@ -28,6 +28,9 @@ if (!(JUMP_THRESHOLD > 0)) {
   throw new Error(`JUMP_THRESHOLD must be a positive number such as 0.2, got "${process.env.JUMP_THRESHOLD}"`);
 }
 
+/** In rupees. One step is a move of over 20% in a share below Rs 0.25, so it is no sign of a missed Corporate Action. */
+export const PRICE_STEP = 0.05;
+
 /** Unit splits an ETF makes without NSE listing them (pipeline/README.md, "Review queue"). */
 export const UNLISTED_SPLIT_RATIOS = [2, 5, 10, 100];
 
