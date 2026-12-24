@@ -8,6 +8,8 @@ blocked_by: ["0043", "0044", "0045", "0046", "0047", "0048", "0049"]
 
 The overall plan, decided with the user on 24 Dec 2026. The work is in #0043 to #0049.
 
+Current state and next steps: [0042-handoff/README.md](0042-handoff/README.md).
+
 ## Why
 
 Factors start on 2025-10-01, so every Backtest covers about one market phase, and companies that left NSE before 2026-11-13 are missing from it. This adds almost five years, with the companies that existed then.
