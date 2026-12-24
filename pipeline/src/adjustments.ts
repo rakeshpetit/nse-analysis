@@ -183,7 +183,7 @@ export function isoDate(text: string): string | undefined {
 }
 
 /** File contents, or undefined if it does not exist yet. */
-async function readIfExists(file: string): Promise<string | undefined> {
+export async function readIfExists(file: string): Promise<string | undefined> {
   try {
     return await fs.readFile(file, "utf8");
   } catch (err) {

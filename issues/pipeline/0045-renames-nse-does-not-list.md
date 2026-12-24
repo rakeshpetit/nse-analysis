@@ -12,16 +12,16 @@ Part of #0042, which has the decisions and the measurements behind them.
 
 NSE's symbol change list lacks some renames, so one company becomes two Securities and its history breaks.
 
-- `build` finds two Securities that are probably one: they share an ISIN, or one stops just as another with a similar company name starts. ISINs come from the Corporate Actions list and from the old files in `files/legacy/`, which have to become a small committed reference file so that a rebuild doesn't depend on them.
-- `yarn review` lists each pair with the evidence and the row to paste.
-- A new Review Decision, `symbol_renamed`, joins the two from the new symbol's first day. It is validated like the others.
+- `yarn review` finds two Securities that are probably one: one stops before the other starts, and their ISINs name the same company's equity (the ISIN changes with a capital change, the issuer part doesn't). ISINs come from the Equity List and `reference/symbol-isins.csv`, collected from the Corporate Actions list and the old files. Similar company names are not used: on this data they only added a false pair, PSL and EPL.
+- It lists each pair with the evidence and the rows to paste.
+- Two new Review Decisions, validated like the others: `symbol_renamed` joins the two from the new symbol's first day, and `reject_rename` keeps them apart.
 
 ## Acceptance criteria
 
 - [ ] These are each one Security with an unbroken history: PHILIPCARB → PCBL, BURGERKING → RBA, RUCHI → PATANJALI, WABCOINDIA → ZFCVINDIA, SHRIRAMEPC → SEPC, INTEGRA → ESSENTIA, DALALSTCOM → KEEPLEARN, PDSMFL → PDSL
 - [ ] The user has confirmed or dismissed every pair found
-- [ ] Two companies that traded on the same day are never suggested as one
-- [ ] Tests cover a shared ISIN, a similar name with a different ISIN, and a `symbol_renamed` row that doesn't apply
+- [x] Two companies that traded on the same day are never suggested as one
+- [x] Tests cover a shared ISIN, a new ISIN of the same company, and a `symbol_renamed` row that doesn't apply
 
 ## Blocked by
 

@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { barsAroundFrom, planAdjustments, type AdjustmentPlan, type BarsAround, type Fraction, type RightsIssue } from "./adjustments";
 import { RESUMED_TRADING_GAP_DAYS, SPLIT_RATIO_TOLERANCE, UNLISTED_SPLIT_RATIOS } from "./config";
-import { loadDecisions } from "./decisions";
+import { loadDecisions, type Decision } from "./decisions";
 import type { Db } from "./db";
+import { probableRenames } from "./renames";
 import { loadSecurities } from "./securities";
 
 export type ReviewKind =
@@ -10,6 +11,7 @@ export type ReviewKind =
   | "break_after_gap"
   | "action_without_jump"
   | "demerger_estimate"
+  | "probable_rename"
   | "no_interpretation"
   | "rejected_interpretation";
 
@@ -123,6 +125,31 @@ async function demergerItems(db: Db, plan: AdjustmentPlan): Promise<ReviewItem[]
   return items;
 }
 
+/** Pairs of Securities that look like one company, less those a person has ruled on. */
+async function renameItems(db: Db, referenceDir: string, decisions: Decision[]): Promise<ReviewItem[]> {
+  const rejected = new Set(decisions.flatMap((d) => (d.kind === "reject_rename" ? [`rename:${d.oldSymbol}:${d.symbol}:${d.date}`] : [])));
+  return (await probableRenames(db, referenceDir)).flatMap<ReviewItem>((r) => {
+    const id = `rename:${r.oldSymbol}:${r.newSymbol}:${r.firstDate}`;
+    if (rejected.has(id)) return [];
+    const change = percent(String(Number(r.firstOpen) / Number(r.lastClose) - 1));
+    return [
+      {
+        id,
+        kind: "probable_rename",
+        summary: `${r.oldSymbol} stopped on ${r.lastDate} and ${r.newSymbol} started on ${r.firstDate}, with ISINs of the same company`,
+        detail: [
+          `Close ${price(r.lastClose)}, then open ${price(r.firstOpen)} (${change}, unadjusted)`,
+          `ISINs: ${r.oldIsins.join(", ")}, then ${r.newIsins.join(", ")}`,
+          `if the price carries on: "symbol_renamed,${id},,,,<note>"`,
+          `if the shares were cancelled or relisted at another price: "reject_rename,${id},,,,<note>"`,
+        ],
+        symbol: r.newSymbol,
+        date: r.firstDate,
+      },
+    ];
+  });
+}
+
 /** The line suggesting an `add_action` when a break's drop is about that of a split. */
 function splitHints(symbol: string, date: string, prevClose: number, open: number): string[] {
   const observed = prevClose / open;
@@ -223,10 +250,11 @@ export async function review(db: Db, opts: ReviewOptions): Promise<ReviewItem[]>
   );
 
   const barsAround = barsAroundFrom(db);
+  const decisions = await loadDecisions(opts.reviewDir);
   const plan = await planAdjustments(
     opts.referenceDir,
     opts.startDate,
-    await loadDecisions(opts.reviewDir),
+    decisions,
     await loadSecurities(db),
     barsAround,
   );
@@ -267,7 +295,11 @@ export async function review(db: Db, opts: ReviewOptions): Promise<ReviewItem[]>
       prices: await pricesAround(db, a.security_id, a.ex_date),
     });
   }
-  items.push(...(await demergerItems(db, plan)), ...interpretationItems(plan));
+  items.push(
+    ...(await demergerItems(db, plan)),
+    ...(await renameItems(db, opts.referenceDir, decisions)),
+    ...interpretationItems(plan),
+  );
   return items;
 }
 

@@ -267,6 +267,15 @@ export async function loadEquityNames(referenceDir: string): Promise<Map<string,
   return result;
 }
 
+/** The ISIN of every symbol in the newest `reference/equity-list/*.csv`. */
+export async function loadEquityIsins(referenceDir: string): Promise<{ symbol: string; isin: string }[]> {
+  const file = await newestSnapshot(referenceDir, "equity-list");
+  if (file === undefined) return [];
+  return (await readCsvRecords(file))
+    .map((r) => ({ symbol: r["SYMBOL"] ?? "", isin: r["ISIN NUMBER"] ?? "" }))
+    .filter((r) => r.symbol !== "" && r.isin !== "");
+}
+
 /**
  * Records each Security's current name: the list's name for the symbol it trades under now.
  * Names listed for other symbols (retired ones, companies with no Daily Bars) are not used.

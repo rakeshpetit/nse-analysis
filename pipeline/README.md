@@ -201,6 +201,11 @@ renames are known and every symbol is its own Security.
   the symbol, so it has no company name and is not in the Universe.
   A capital reduction or a new company name alone is not a reuse; the ISIN's issuer code (characters
   4 to 7) stays the same for the same company.
+- NSE's symbol change list lacks some renames. `yarn review` lists two Securities as
+  `rename:OLD:NEW:DATE` when one's Daily Bars end before the other's begin and their ISINs name the same
+  company's equity (`INE`, the issuer code, `01`). ISINs come from the newest Equity List and from
+  `reference/symbol-isins.csv`, which keeps those of symbols that are gone. `symbol_renamed` joins the
+  pair; `reject_rename` keeps it apart, for shares cancelled or relisted at another price.
 - A Security's ID is derived from its first symbol, so it can change if a newer snapshot reveals an
   earlier rename inside the window.
 
@@ -437,6 +442,8 @@ Name what a row is about either by its review item ID in `item`, or by `symbol` 
 | `dismiss_break`  | `break:SYMBOL:DATE` or symbol + date          | Drops a Suspected Break that is a genuine price move. Prices are unchanged.             |
 | `confirm_demerger` | `demerger:SYMBOL:EX_DATE` or symbol + ex-date; `factor` optional | Applies a demerger NSE lists. A blank `factor` accepts the estimate (previous close ÷ ex-date open); a `factor` replaces it. |
 | `symbol_reused`  | `break:SYMBOL:DATE` or symbol + the new company's first date | Starts a new Security for the symbol from that date (see "Securities and renames"). |
+| `symbol_renamed` | `rename:OLD:NEW:DATE`                         | Makes one Security of the two symbols; NEW takes over on that date, its first Daily Bar. |
+| `reject_rename`  | `rename:OLD:NEW:DATE`                         | Keeps the two Securities apart and stops listing the pair.                              |
 
 `factor` is a positive number or a ratio, not 1 (blank is allowed only for `confirm_demerger`): `2` (bonus 1:1), `10` (10→1 split),
 `1/10` (consolidation). It multiplies with any factor NSE lists on the same ex-date.
@@ -447,6 +454,7 @@ add_action,break:RELIANCE:2024-10-28,,,2,Bonus 1:1 missing from the NSE list
 reject_action,,SUNEX,2024-11-03,,NSE listed it in error
 dismiss_break,break:UPCO:2024-10-11,,,,F&O stock with no price band
 symbol_reused,,NEWOWNER,2025-06-02,,Another company's ISIN
+symbol_renamed,rename:RUCHI:PATANJALI:2022-07-13,,,,Renamed to Patanjali Foods
 confirm_demerger,demerger:SIEMENS:2025-04-07,,,,Estimate matches the price discovery open
 confirm_demerger,,RAYMOND,2025-05-14,3,Ratio from the scheme document
 ```

@@ -8,7 +8,7 @@ import {
   type SkippedAction,
 } from "./adjustments";
 import { BENCHMARK_INDEX_NAME, FACTOR_START_DATE, JUMP_THRESHOLD, RIGHTS_ENTITLEMENT_SYMBOL_PATTERN } from "./config";
-import { assertAddedActionsApply, assertSymbolReusesApply, dismissBreaks, loadDecisions } from "./decisions";
+import { assertAddedActionsApply, assertRenamesApply, assertSymbolReusesApply, dismissBreaks, loadDecisions } from "./decisions";
 import { dropEmptySecurities, loadEquityNames, loadSecurities, loadSymbolChanges, writeSecurities, writeSecurityNames } from "./securities";
 import { withTransaction, type Db } from "./db";
 import { buildScreenFactors } from "./screenFactors";
@@ -388,7 +388,11 @@ export async function build(db: Db, opts: BuildOptions): Promise<BuildResult> {
       `SELECT DISTINCT symbol FROM (${IN_SCOPE_ROWS}) n WHERE series IN ('EQ', 'BE')`,
       [opts.startDate],
     );
-    const symbolChanges = opts.referenceDir ? await loadSymbolChanges(opts.referenceDir, opts.startDate) : [];
+    const renames = decisions.filter((d) => d.kind === "symbol_renamed");
+    const symbolChanges = [
+      ...(opts.referenceDir ? await loadSymbolChanges(opts.referenceDir, opts.startDate) : []),
+      ...renames.map((r) => ({ oldSymbol: r.oldSymbol, newSymbol: r.symbol, effective: r.date })),
+    ];
     const symbolReuses = decisions.filter((d) => d.kind === "symbol_reused");
     await writeSecurities(
       client,
@@ -420,6 +424,7 @@ export async function build(db: Db, opts: BuildOptions): Promise<BuildResult> {
       [opts.startDate],
     );
     await assertSymbolReusesApply(client, symbolReuses);
+    await assertRenamesApply(client, [...renames, ...decisions.filter((d) => d.kind === "reject_rename")]);
     await dropEmptySecurities(client);
     await writeSecurityNames(client, opts.referenceDir ? await loadEquityNames(opts.referenceDir) : new Map());
     await client.query(ISSUE_SIZES, [opts.startDate]);

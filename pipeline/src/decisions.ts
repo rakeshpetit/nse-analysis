@@ -1,8 +1,7 @@
-import fs from "node:fs/promises";
 import path from "node:path";
 import { parse } from "csv-parse/sync";
 import type pg from "pg";
-import { decimal, fraction, type Fraction } from "./adjustments";
+import { decimal, fraction, readIfExists, type Fraction } from "./adjustments";
 import type { Securities } from "./securities";
 
 /** Where a person's rulings live, relative to the review directory. Git-tracked, never written by the pipeline. */
@@ -49,18 +48,20 @@ export interface SymbolReused extends DecisionTarget {
   kind: "symbol_reused";
 }
 
-/** A Review Decision: a human ruling on a flagged case (ADR 0001). */
-export type Decision = DismissBreak | RejectAction | AddAction | ConfirmDemerger | SymbolReused;
-
-/** File contents, or undefined if it does not exist. */
-async function readIfExists(file: string): Promise<string | undefined> {
-  try {
-    return await fs.readFile(file, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw err;
-  }
+/** `oldSymbol` became `symbol` on `date`, which NSE's symbol change list lacks. */
+export interface SymbolRenamed extends DecisionTarget {
+  kind: "symbol_renamed";
+  oldSymbol: string;
 }
+
+/** `oldSymbol` and `symbol` look like one company, but their prices must not be joined. */
+export interface RejectRename extends DecisionTarget {
+  kind: "reject_rename";
+  oldSymbol: string;
+}
+
+/** A Review Decision: a human ruling on a flagged case (ADR 0001). */
+export type Decision = DismissBreak | RejectAction | AddAction | ConfirmDemerger | SymbolReused | SymbolRenamed | RejectRename;
 
 /** `review/decisions.csv`. A missing file means nothing has been decided. */
 export async function loadDecisions(reviewDir: string | undefined): Promise<Decision[]> {
@@ -99,9 +100,14 @@ function parseRow(r: Record<string, string>, where: string): Decision {
       };
     case "symbol_reused":
       return { kind: "symbol_reused", ...target(r, where, "break"), where };
+    case "symbol_renamed":
+      return { kind: "symbol_renamed", ...renameTarget(r, where), where };
+    case "reject_rename":
+      return { kind: "reject_rename", ...renameTarget(r, where), where };
     default:
       throw new Error(
-        `${where}: unknown decision "${r.decision}" (expected add_action, reject_action, dismiss_break, confirm_demerger or symbol_reused)`,
+        `${where}: unknown decision "${r.decision}" (expected add_action, reject_action, dismiss_break, confirm_demerger, ` +
+          `symbol_reused, symbol_renamed or reject_rename)`,
       );
   }
 }
@@ -146,6 +152,17 @@ function target(r: Record<string, string>, where: string, itemKind: "break" | "n
   }
   if (!isIsoDate(found.date)) throw new Error(`${where}: date must be YYYY-MM-DD, got "${found.date}"`);
   return found;
+}
+
+/** The two symbols and the new one's first day, which only a review item ID can name. */
+function renameTarget(r: Record<string, string>, where: string): { oldSymbol: string; symbol: string; date: string } {
+  const m = /^rename:([^:]+):([^:]+):([^:]+)$/.exec(r.item!);
+  if (!m || r.symbol !== "" || r.date !== "") {
+    throw new Error(`${where}: ${r.decision} needs a "rename:OLD:NEW:DATE" item ID and no symbol or date, got "${r.item}"`);
+  }
+  const [, oldSymbol, symbol, date] = m;
+  if (!isIsoDate(date!)) throw new Error(`${where}: date must be YYYY-MM-DD, got "${date}"`);
+  return { oldSymbol: oldSymbol!, symbol: symbol!, date: date! };
 }
 
 /**
@@ -199,6 +216,20 @@ export async function assertSymbolReusesApply(client: pg.PoolClient, reuses: Sym
   for (const r of reuses) {
     if (!(await hasBarsOnBothSides(client, "symbol", r.symbol, r.date))) {
       throw new Error(`${r.where}: ${r.symbol} has no Daily Bars on both sides of ${r.date}, so there are no two companies to tell apart`);
+    }
+  }
+}
+
+/** A rename needs the old symbol to have traded before the date, and the new one on it. */
+export async function assertRenamesApply(client: pg.PoolClient, renames: (SymbolRenamed | RejectRename)[]): Promise<void> {
+  for (const r of renames) {
+    const { rows } = await client.query<{ applies: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM core.daily_bar WHERE symbol = $1 AND trade_date < $3)
+          AND EXISTS (SELECT 1 FROM core.daily_bar WHERE symbol = $2 AND trade_date = $3) AS applies`,
+      [r.oldSymbol, r.symbol, r.date],
+    );
+    if (!rows[0]!.applies) {
+      throw new Error(`${r.where}: needs a Daily Bar of ${r.oldSymbol} before ${r.date} and one of ${r.symbol} on that day`);
     }
   }
 }
