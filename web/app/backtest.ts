@@ -1,4 +1,9 @@
-/** The rules are in issues/web/0040-backtest-a-screen.md. */
+/** The rules are in issues/web/0040-backtest-a-screen.md and 0047-sell-holdings-that-stopped-trading.md. */
+
+import { formatDay } from "./format";
+
+/** At a Rebalance, a Holding with no Daily Bar for more calendar days than this has stopped trading for good. */
+const STOPPED_TRADING_DAYS = 30;
 
 export interface BacktestSettings {
   /** The first and last Trading Day of the Backtest. */
@@ -142,6 +147,7 @@ interface Holding extends RankedSecurity {
 }
 
 const monthOf = (day: string) => day.slice(0, 7);
+const calendarDaysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
 const pctChange = (from: number, to: number) => (to / from - 1) * 100;
 
 /**
@@ -227,7 +233,9 @@ export async function runBacktest(
     for (const holding of holdings) {
       if (holding.saleReason === null) continue;
       const trading = opening.get(holding.securityId);
-      if (!trading || trading.locked === "below") {
+      const hasStopped =
+        isRebalance && !trading && calendarDaysBetween(holding.lastTradedOn, day) > STOPPED_TRADING_DAYS;
+      if (!hasStopped && (!trading || trading.locked === "below")) {
         if (isRebalance) {
           month.notes.push({
             kind: "saleDelayed", day, symbol: holding.symbol, reason: trading ? "locked" : "notTraded",
@@ -235,7 +243,8 @@ export async function runBacktest(
         }
         continue;
       }
-      const proceeds = holding.quantity * trading.open;
+      const price = trading?.open ?? holding.lastClose;
+      const proceeds = holding.quantity * price;
       cash += proceeds;
       soldIds.add(holding.securityId);
       month.sold.push({
@@ -244,11 +253,11 @@ export async function runBacktest(
         day,
         rankWhenBought: holding.rankWhenBought,
         rank: holding.rank,
-        reason: holding.saleReason,
+        reason: hasStopped ? `stopped trading, last close ${formatDay(holding.lastTradedOn)}` : holding.saleReason,
         boughtOn: holding.boughtOn,
         boughtAt: holding.boughtAt,
         boughtQuantity: holding.boughtQuantity,
-        price: trading.open,
+        price,
         quantity: holding.quantity,
         gain: proceeds - holding.cost,
         gainPct: pctChange(holding.cost, proceeds),

@@ -6,6 +6,8 @@ const DAYS = ["2026-01-30", "2026-02-02", "2026-02-03", "2026-03-02", "2026-03-0
 const [D0, FEB1, FEB2, MAR1, MAR2, APR1, APR2] = DAYS as [string, string, string, string, string, string, string];
 
 interface Scenario {
+  /** Instead of DAYS. */
+  days?: string[];
   /** Symbols in rank order by ranking day; a day left out repeats the one before. */
   ranks: Record<string, string[]>;
   /** Price by symbol and day; a day left out repeats the one before, null is no Daily Bar. */
@@ -41,7 +43,7 @@ function marketOf(scenario: Scenario): BacktestMarket {
         ids.map((id) => {
           const symbol = id.slice(3);
           const closes = new Map(
-            DAYS.flatMap((day) => {
+            (scenario.days ?? DAYS).flatMap((day) => {
               const close = priceOn(symbol, day);
               return close === null ? [] : [[day, close] as const];
             }),
@@ -56,7 +58,7 @@ async function run(scenario: Scenario, settings: Partial<BacktestSettings> = {})
   const backtest = await runBacktest(
     marketOf(scenario),
     { startDay: FEB1, endDay: APR2, stockCount: 2, exitRank: 3, seed: 2000, ...settings },
-    DAYS,
+    scenario.days ?? DAYS,
     new Map(Object.entries(scenario.benchmark ?? {})),
   );
   // What was paid out and taken in must explain every rupee of the cash shown.
@@ -75,6 +77,7 @@ async function run(scenario: Scenario, settings: Partial<BacktestSettings> = {})
   return backtest;
 }
 
+const nextDay = (day: string) => new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10);
 const symbolsOf = (rows: { symbol: string }[]) => rows.map((r) => r.symbol);
 
 describe("runBacktest", () => {
@@ -205,15 +208,65 @@ describe("runBacktest", () => {
   });
 
   it("keeps the last close of a Holding that stops trading, even through a split", async () => {
-    const { values, months } = await run({
-      ranks: { [D0]: ["A", "B"], [FEB2]: ["B", "C"] },
-      prices: { A: { [D0]: 100, [FEB2]: 110, [MAR1]: null } },
-      factors: { A: [{ exDate: MAR1, factor: 2 }] },
-    });
+    const { values, months } = await run(
+      {
+        ranks: { [D0]: ["A", "B"], [FEB2]: ["B", "C"] },
+        prices: { A: { [D0]: 100, [FEB2]: 110, [MAR1]: null } },
+        factors: { A: [{ exDate: MAR1, factor: 2 }] },
+      },
+      { endDay: MAR2 },
+    );
 
     expect(values.at(-1)).toBe(2100);
-    expect(months[2]!.held[0]).toMatchObject({ symbol: "A", value: 1100, saleWaiting: true, lastTradedOn: FEB2 });
-    expect(months[2]!.notes).toEqual([{ kind: "saleDelayed", day: APR1, symbol: "A", reason: "notTraded" }]);
+    expect(months[1]!.held[0]).toMatchObject({ symbol: "A", value: 1100, saleWaiting: true, lastTradedOn: FEB2 });
+    expect(months[1]!.notes).toContainEqual({ kind: "saleDelayed", day: MAR1, symbol: "A", reason: "notTraded" });
+  });
+
+  describe("sells a Holding that has stopped trading for good", () => {
+    const ranks = { [D0]: ["A", "B"], [FEB2]: ["B", "C"] };
+
+    it("at its last close, through a split, and buys its replacement", async () => {
+      const { months } = await run({
+        ranks,
+        prices: { A: { [D0]: 100, [FEB2]: 110, [MAR1]: null } },
+        factors: { A: [{ exDate: MAR1, factor: 2 }] },
+      });
+
+      expect(months[2]).toMatchObject({
+        sold: [{ symbol: "A", day: APR1, price: 55, quantity: 20, gain: 100, reason: "stopped trading, last close 3 Feb 2026" }],
+        bought: [{ symbol: "C", day: APR1, rank: 2 }],
+      });
+    });
+
+    it("only when its last Daily Bar is more than 30 calendar days before the Rebalance", async () => {
+      const ranks = { [D0]: ["A", "B"], [MAR2]: ["B"] };
+      const prices = (lastDay: string) => ({ A: { [D0]: 100, [lastDay]: 100, [nextDay(lastDay)]: null } });
+
+      const after30 = await run({ ranks, prices: prices(MAR1) });
+      expect(after30.months[2]!.sold).toEqual([]);
+
+      const mar1 = "2026-03-01"; // 31 days before APR1
+      const days = [D0, FEB1, FEB2, mar1, MAR2, APR1, APR2];
+      const after31 = await run({ days, ranks, prices: prices(mar1) });
+      expect(after31.months[2]!.sold).toMatchObject([{ symbol: "A", day: APR1, price: 100 }]);
+    });
+
+    it("not when it trades again on the day of the Rebalance", async () => {
+      const { months } = await run({ ranks, prices: { A: { [D0]: 100, [FEB2]: null, [APR1]: 70 } } });
+
+      expect(months[2]!.sold).toMatchObject([{ symbol: "A", day: APR1, price: 70, reason: "not above MA 200" }]);
+    });
+
+    it("and can buy it again once it trades and qualifies", async () => {
+      const days = [...DAYS, "2026-05-04", "2026-05-05"];
+      const { months } = await run(
+        { days, ranks: { ...ranks, [APR2]: ["A", "B"] }, prices: { A: { [D0]: 100, [FEB2]: null, [APR2]: 80 } } },
+        { endDay: "2026-05-05", exitRank: 2 },
+      );
+
+      expect(symbolsOf(months[2]!.sold)).toEqual(["A"]);
+      expect(months[3]!.bought).toMatchObject([{ symbol: "A", day: "2026-05-04", price: 80 }]);
+    });
   });
 
   it("summarises the run against the Benchmark", async () => {

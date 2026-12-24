@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: AFK
 blocked_by: []
 ---
@@ -18,9 +18,13 @@ This is slightly generous for a company that collapsed, and it ignores shares re
 
 ## Acceptance criteria
 
-- [ ] Tests cover a Holding whose last bar is 30 and 31 days before a Rebalance, one already waiting to be sold, and one that trades again after being sold
-- [ ] Only Daily Bars up to the Rebalance are used, never the knowledge that it won't trade again
-- [ ] Cash plus Holdings still always equals the value shown
+- [x] Tests cover a Holding whose last bar is 30 and 31 days before a Rebalance, one already waiting to be sold, and one that trades again after being sold
+- [x] Only Daily Bars up to the Rebalance are used, never the knowledge that it won't trade again
+- [x] Cash plus Holdings still always equals the value shown
+
+## Result
+
+The five default Backtests on the data to 23 Dec 2026 give the same results as in #0040: no Holding in them stopped trading.
 
 ## Blocked by
 

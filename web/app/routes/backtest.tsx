@@ -197,7 +197,8 @@ function Result({ backtest }: { backtest: Backtest }) {
       <p className={styles.limits}>
         The history starts in October 2025 and covers about one market phase, so a good result here is not proof that a
         Screen works. Companies delisted before 13 Nov 2026 are missing, which makes results look somewhat better than
-        they were. Trading costs, taxes and dividends are ignored.
+        they were. A Holding that stops trading for good is sold at its last close, without any shares received in a
+        merger. Trading costs, taxes and dividends are ignored.
       </p>
       <MarketChart title="Value at each day’s close" dates={days} series={series} format={formatRupees} />
       <h2>Months</h2>
