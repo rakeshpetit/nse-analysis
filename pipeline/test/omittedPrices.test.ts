@@ -41,7 +41,7 @@ async function bars() {
 
 it("takes a Security the Bhavcopy leaves out from the price-data member", async () => {
   await writeBhavcopy(INFY);
-  await writeArchive(priceData("EQ", "INFY"), priceData("BE", "DMART"), priceData("GB", "SGBJUN28"));
+  await writeArchive(priceData("EQ", "INFY"), priceData("BE", "DMART"), priceData("GB", "SGBJUN28"), " ,EQ, ,COMPULSORY ROLLING STOCKS, , , , , , , , , , , ,");
 
   expect(await bars()).toEqual([
     { symbol: "DMART", series: "BE", last: null, close: 52 },

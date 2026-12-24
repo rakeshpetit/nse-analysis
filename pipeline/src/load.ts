@@ -224,7 +224,11 @@ async function omittedRows(db: Db, rows: CsvRecord[], day: string): Promise<CsvR
   const inBhavcopy = new Set(staged.map((r) => r.symbol));
   const symbol = PRICE_DATA_COLUMNS.indexOf("symbol");
   const series = PRICE_DATA_COLUMNS.indexOf("series");
-  return rows.filter((r) => ["EQ", "BE"].includes(r.record[series]?.trim() ?? "") && !inBhavcopy.has(r.record[symbol]!.trim()));
+  return rows.filter((r) => {
+    const ticker = r.record[symbol]?.trim() ?? "";
+    // The member's heading lines have a Series and no symbol.
+    return ticker !== "" && ["EQ", "BE"].includes(r.record[series]?.trim() ?? "") && !inBhavcopy.has(ticker);
+  });
 }
 
 /** Stages the Market Cap File, Index Closes, price bands and omitted prices of one PR Archive, read straight from the zip. */
