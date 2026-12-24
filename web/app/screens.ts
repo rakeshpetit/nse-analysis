@@ -40,6 +40,9 @@ export interface Screen {
   direction: "highestFirst" | "lowestFirst";
 }
 
+export const hasMarketCapLimit = ({ limits }: Screen) =>
+  limits.minMarketCapCr !== undefined || limits.maxMarketCapCr !== undefined;
+
 export const SHARPE_MOMENTUM: Screen = {
   slug: "sharpe-momentum",
   name: "Sharpe Based Momentum",

@@ -3,7 +3,7 @@ import { parseBacktestSettings } from "../app/backtestSettings";
 
 /** 2026-03-07 and 08 are a weekend. */
 const FACTOR_DAYS = ["2026-03-04", "2026-03-05", "2026-03-06", "2026-03-09", "2026-03-10"];
-const parse = (query = "") => parseBacktestSettings(new URLSearchParams(query), FACTOR_DAYS);
+const parse = (query = "") => parseBacktestSettings(new URLSearchParams(query), FACTOR_DAYS)!;
 
 describe("parseBacktestSettings", () => {
   it("defaults to every day that can be traded on", () => {
@@ -12,6 +12,19 @@ describe("parseBacktestSettings", () => {
       errors: [],
       redundantParams: [],
     });
+  });
+
+  it("starts a Screen with a Market Cap limit when Market Caps do, and says so", () => {
+    const from = (query: string) => parseBacktestSettings(new URLSearchParams(query), FACTOR_DAYS, "2026-03-06")!;
+    expect(from("").settings).toMatchObject({ startDay: "2026-03-09" });
+    expect(from("start=2026-03-05").errors).toEqual([
+      "The earliest start date is 9 Mar 2026, as this Screen has a Market Cap limit and there are no Market Caps before it.",
+    ]);
+  });
+
+  it("gives nothing when fewer than two days can be ranked", () => {
+    expect(parseBacktestSettings(new URLSearchParams(), FACTOR_DAYS.slice(0, 1))).toBeNull();
+    expect(parseBacktestSettings(new URLSearchParams(), FACTOR_DAYS, "2026-03-10")).toBeNull();
   });
 
   it("moves a start off a holiday forward, and an end back", () => {

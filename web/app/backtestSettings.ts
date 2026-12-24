@@ -27,10 +27,20 @@ function isCalendarDate(text: string): boolean {
 
 const parseWhole = (text: string) => (/^\d+$/.test(text) ? Number(text) : undefined);
 
-/** `factorDays` are every Trading Day with Factors, oldest first, and at least two. */
-export function parseBacktestSettings(searchParams: URLSearchParams, factorDays: string[]): ParsedBacktestSettings {
-  // The first day with Factors can only be ranked on; trading starts the day after.
-  const firstDay = factorDays[1]!;
+/**
+ * `factorDays` are every Trading Day with Factors, oldest first. A Screen with a Market Cap limit
+ * also gives the first day with Market Caps, since no Security passes its limit before that.
+ * Null when too few days are left to trade on.
+ */
+export function parseBacktestSettings(
+  searchParams: URLSearchParams,
+  factorDays: string[],
+  marketCapsFrom?: string,
+): ParsedBacktestSettings | null {
+  const rankingDays = marketCapsFrom === undefined ? factorDays : factorDays.filter((day) => day >= marketCapsFrom);
+  if (rankingDays.length < 2) return null;
+  // The first day can only be ranked on; trading starts the day after.
+  const firstDay = rankingDays[1]!;
   const lastDay = factorDays.at(-1)!;
   const defaults: Record<BacktestParam, string> = {
     start: firstDay,
@@ -50,9 +60,17 @@ export function parseBacktestSettings(searchParams: URLSearchParams, factorDays:
 
   const errors: string[] = [];
   const { start, end } = entered;
-  if (!isCalendarDate(start)) errors.push("The start date isn’t a date.");
-  else if (start < firstDay) errors.push(`The earliest start date is ${formatDay(firstDay)}, as there are no ranks before it.`);
-  else if (start > lastDay) errors.push(`The start date is after the latest Trading Day, ${formatDay(lastDay)}.`);
+  if (!isCalendarDate(start)) {
+    errors.push("The start date isn’t a date.");
+  } else if (start < firstDay) {
+    const reason =
+      rankingDays.length < factorDays.length
+        ? "this Screen has a Market Cap limit and there are no Market Caps before it"
+        : "there are no ranks before it";
+    errors.push(`The earliest start date is ${formatDay(firstDay)}, as ${reason}.`);
+  } else if (start > lastDay) {
+    errors.push(`The start date is after the latest Trading Day, ${formatDay(lastDay)}.`);
+  }
   if (!isCalendarDate(end)) errors.push("The end date isn’t a date.");
   else if (errors.length === 0 && end < start) errors.push("The end date is before the start date.");
 

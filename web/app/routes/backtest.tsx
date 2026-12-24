@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { data, Form, Link, redirect } from "react-router";
 import { runBacktest, type Backtest, type BacktestMonth, type BacktestNote, type SkipReason } from "../backtest";
 import { parseBacktestSettings } from "../backtestSettings";
-import { backtestMarket, benchmarkCloses, factorDays, getDb } from "../data.server";
+import { backtestMarket, benchmarkCloses, factorDays, firstMarketCapDay, getDb } from "../data.server";
 import {
   changeDirection,
   formatChange,
@@ -15,7 +15,7 @@ import {
 } from "../format";
 import { MarketChart, type MarketSeries } from "../MarketChart";
 import { MaFilterOptions } from "../MaFilterOptions";
-import { ABOVE_MA_PARAM, applyLimitParams, changedFilterParams, filtersOf, SCREENS } from "../screens";
+import { ABOVE_MA_PARAM, applyLimitParams, changedFilterParams, filtersOf, hasMarketCapLimit, SCREENS } from "../screens";
 import type { Route } from "./+types/backtest";
 import styles from "./backtest.module.css";
 import measureStyles from "./market-health.module.css";
@@ -57,9 +57,10 @@ export async function loader({ params, request }: Route.LoaderArgs) {
       ),
     ],
   };
-  if (days.length < 2) return { ...page, parsed: null, backtest: null };
+  const marketCapsFrom = hasMarketCapLimit(adjusted.screen) ? ((await firstMarketCapDay(db)) ?? undefined) : undefined;
+  const parsed = parseBacktestSettings(searchParams, days, marketCapsFrom);
+  if (!parsed) return { ...page, parsed, backtest: null };
 
-  const parsed = parseBacktestSettings(searchParams, days);
   // The form submits every setting, changed or not.
   const redundantParams = [...adjusted.redundantParams, ...parsed.redundantParams];
   if (redundantParams.length > 0) {

@@ -196,6 +196,12 @@ export async function factorDays(db: Db): Promise<string[]> {
   return rows.map((d) => d.trade_date);
 }
 
+/** The first Trading Day with Market Caps, or null when there are none. */
+export async function firstMarketCapDay(db: Db): Promise<string | null> {
+  const { rows } = await db.query<{ day: string | null }>("SELECT min(trade_date)::text AS day FROM core.issue_size");
+  return rows[0]!.day;
+}
+
 type UnrankedSecurity = Omit<ScreenedSecurity, "rank">;
 
 const SCREENED_COLUMNS = `
