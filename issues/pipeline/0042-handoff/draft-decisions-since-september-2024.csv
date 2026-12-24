@@ -1,0 +1,26 @@
+decision,item,symbol,date,factor,note
+add_action,break:SHEKHAWATI:2024-09-10,,,1/10,Consolidation 10:1 missing from NSE list: 344.7m shares became 34.47m and the ISIN changed
+add_action,,GRAUWEIL,2024-04-10,2,Bonus 1:1 while not traded on NSE
+add_action,,LANCER,2023-09-22,3,Bonus 2:1 while not traded on NSE
+dismiss_break,break:MELSTAR:2026-11-04,,,,Trading resumed after a gap since 2020-03-02; capital reduction in between
+dismiss_break,break:EASTSILK:2025-08-18,,,,Trading resumed after a gap since 2024-03-06; old shares cancelled in between
+dismiss_break,break:CLCIND:2026-01-30,,,,Trading resumed after a gap since 2020-09-01; capital reduction in between
+dismiss_break,break:BHAGYANGR:2020-06-17,,,,Limit move: 16.00 to 19.20
+dismiss_break,break:CCCL:2024-09-03,,,,Trading resumed after a gap since 2023-05-24
+dismiss_break,break:TIL:2024-10-07,,,,Trading resumed after a gap since 2023-03-31
+dismiss_break,break:ATLASCYCLE:2024-12-27,,,,Trading resumed after a gap since 2020-11-27
+dismiss_break,break:BOHRAIND:2025-03-03,,,,Trading resumed after a gap since 2024-06-24
+dismiss_break,break:BCG:2025-07-14,,,,Trading resumed after a gap since 2024-04-25
+dismiss_break,break:UNITECH:2025-10-07,,,,Trading resumed after a gap since 2020-03-09
+dismiss_break,break:VIVIMEDLAB:2025-12-18,,,,Trading resumed after a gap since 2022-12-01
+dismiss_break,break:AHLWEST:2026-04-06,,,,Trading resumed after a gap since 2021-10-22
+dismiss_break,break:GAYAPROJ:2026-04-09,,,,Trading resumed after a gap since 2023-10-27
+dismiss_break,break:ARIHANT:2026-04-20,,,,Trading resumed after a gap since 2022-02-03
+dismiss_break,break:GOODYEAR:2026-04-20,,,,Trading resumed after a gap since 2023-10-25
+dismiss_break,break:KOVAI:2026-04-20,,,,Trading resumed after a gap since 2023-10-25
+dismiss_break,break:NOVARTIND:2026-04-20,,,,Trading resumed after a gap since 2023-10-25
+dismiss_break,break:SICAGEN:2026-04-20,,,,Trading resumed after a gap since 2021-07-20
+dismiss_break,break:SUPREMEINF:2026-05-05,,,,Trading resumed after a gap since 2023-10-27
+dismiss_break,break:LANCER:2026-08-17,,,,Trading resumed after a gap since 2023-04-28
+dismiss_break,break:WATERBASE:2026-08-17,,,,Trading resumed after a gap since 2023-10-25
+dismiss_break,break:ARCOTECH:2026-12-16,,,,Trading resumed after a gap since 2020-12-24
