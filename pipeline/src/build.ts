@@ -7,7 +7,7 @@ import {
   type RejectedInterpretation,
   type SkippedAction,
 } from "./adjustments";
-import { BENCHMARK_INDEX_NAME, FACTOR_START_DATE, JUMP_THRESHOLD, PRICE_STEP, RIGHTS_ENTITLEMENT_SYMBOL_PATTERN } from "./config";
+import { BENCHMARK_INDEX_NAME, FACTOR_START_DATE, JUMP_THRESHOLD, PRICE_STEP, RESUMED_TRADING_GAP_DAYS, RIGHTS_ENTITLEMENT_SYMBOL_PATTERN } from "./config";
 import { assertAddedActionsApply, assertRenamesApply, assertSymbolReusesApply, dismissBreaks, loadDecisions } from "./decisions";
 import { dropEmptySecurities, loadCompanies, loadSecurities, loadSymbolChanges, writeSecurities, writeSecurityNames } from "./securities";
 import { withTransaction, type Db } from "./db";
@@ -238,7 +238,7 @@ async function buildReviewLeads(client: pg.PoolClient, jumpThreshold: number): P
   await client.query("TRUNCATE adjusted.suspected_break");
   await client.query(SUSPECTED_BREAKS, [jumpThreshold, RIGHTS_ENTITLEMENT_SYMBOL_PATTERN, PRICE_STEP]);
   await client.query("TRUNCATE adjusted.action_without_jump");
-  await client.query(ACTIONS_WITHOUT_JUMP, [jumpThreshold]);
+  await client.query(ACTIONS_WITHOUT_JUMP, [jumpThreshold, RESUMED_TRADING_GAP_DAYS]);
 }
 
 /**
@@ -273,7 +273,9 @@ const SUSPECTED_BREAKS = `
  * the ex-date with the first bar on or after it. The jump is visible when the
  * ratio of the previous close to the open, or to the close, is within the
  * threshold (as a fraction of the factor) of the factor. Actions with no bar on
- * either side have nothing to compare and are not reported.
+ * either side have nothing to compare and are not reported. Nor are actions during a
+ * long gap in trading: the price moved for other reasons too, and a Suspected Break
+ * covers what the factor doesn't explain.
  */
 const ACTIONS_WITHOUT_JUMP = `
   INSERT INTO adjusted.action_without_jump
@@ -294,7 +296,7 @@ const ACTIONS_WITHOUT_JUMP = `
       WHERE b.security_id = a.security_id AND b.trade_date >= a.ex_date
       ORDER BY b.trade_date LIMIT 1
     ) n
-    WHERE a.jump_num <> a.jump_den AND p.close > 0
+    WHERE a.jump_num <> a.jump_den AND p.close > 0 AND n.trade_date - p.trade_date <= $2
   ) pairs
   WHERE NOT coalesce(abs(prev_close / nullif(open, 0) / factor - 1) <= $1, false)
     AND NOT coalesce(abs(prev_close / nullif(close, 0) / factor - 1) <= $1, false)`;

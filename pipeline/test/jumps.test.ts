@@ -154,6 +154,17 @@ describe("actions with no visible jump", () => {
     expect((await noJumpOf()).join()).not.toContain("NOPRICE");
   });
 
+  it("are not flagged after a long gap in trading, which leaves a Suspected Break", async () => {
+    const filesDir = await fs.mkdtemp(path.join(os.tmpdir(), "nse-gap-"));
+    scratch.push(filesDir);
+    const before = await fs.readFile(path.join(jumpsFiles, "10OCT2024.csv"), "utf8");
+    await fs.writeFile(path.join(filesDir, "20SEP2024.csv"), before.replaceAll("10-Oct-2024", "20-Sep-2024"));
+    await fs.copyFile(path.join(jumpsFiles, "11OCT2024.csv"), path.join(filesDir, "11OCT2024.csv"));
+    await loadAndBuild(filesDir, jumpsReference);
+    expect(await noJumpOf()).toEqual([]);
+    expect(await breaksOf("WRONGCO")).toEqual(["2024-10-11"]);
+  });
+
   it("record the unadjusted prices around the ex-date", async () => {
     await loadAndBuild(jumpsFiles, jumpsReference);
     const { rows } = await t.db.query(

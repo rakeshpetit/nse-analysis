@@ -426,7 +426,8 @@ Nothing here changes prices; Review Decisions (below) are how a person rules on 
   where, on unadjusted bars, the first bar on/after the ex-date shows no jump of about that
   factor: neither (previous close ÷ open) nor (previous close ÷ close) is within the jump
   threshold (20%) of the factor, relative to the factor. Small factors therefore pass easily.
-  Actions with no bar on one side of the ex-date are not reported.
+  Actions with no bar on one side of the ex-date are not reported, nor are those that went ex while the
+  Security didn't trade for more than 14 days: a move the factor doesn't explain is a Suspected Break.
 - **No interpretation** / **rejected interpretation**: from #0005.
 
 Each item has an ID built only from what it is about, so it survives rebuilds:
