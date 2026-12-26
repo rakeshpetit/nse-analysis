@@ -33,7 +33,11 @@ describe("parseBacktestSettings", () => {
   });
 
   it("names the parameters that repeat a default", () => {
-    expect(parse("start=2026-03-05&stocks=20&exitRank=&seed=100").redundantParams).toEqual(["start", "stocks", "exitRank"]);
+    expect(parse("start=2026-03-05&stocks=20&exitRank=50&seed=100").redundantParams).toEqual(["start", "stocks", "exitRank"]);
+  });
+
+  it("takes an empty Exit Rank as none", () => {
+    expect(parse("exitRank=")).toMatchObject({ settings: { exitRank: null }, redundantParams: [] });
   });
 
   it.each([

@@ -147,21 +147,34 @@ export function checkLimits(screen: Screen, values: Record<FilteredValue, number
   return outcome;
 }
 
+function describeBreak({ label, min, max }: Filter, value: number): string | undefined {
+  if (min.value !== undefined && value < min.value) return `${label} ${Number(value.toFixed(2))}, min ${min.value}`;
+  if (max.value !== undefined && value > max.value) return `${label} ${Number(value.toFixed(2))}, max ${max.value}`;
+  return undefined;
+}
+
 /** The first limit these values break, or have no value for, in words; undefined when there is none. */
 export function describeFailedLimit(screen: Screen, values: Record<FilteredValue, number | null>): string | undefined {
-  for (const { key, label, min, max } of filtersOf(screen)) {
-    if (min.value === undefined && max.value === undefined) continue;
-    const value = values[key];
-    if (value === null) return `no ${label}`;
-    if (min.value !== undefined && value < min.value) return `${label} ${Number(value.toFixed(2))}, min ${min.value}`;
-    if (max.value !== undefined && value > max.value) return `${label} ${Number(value.toFixed(2))}, max ${max.value}`;
+  for (const filter of filtersOf(screen)) {
+    if (filter.min.value === undefined && filter.max.value === undefined) continue;
+    const value = values[filter.key];
+    const failure = value === null ? `no ${filter.label}` : describeBreak(filter, value);
+    if (failure !== undefined) return failure;
   }
   return undefined;
 }
 
+/** Every limit these values break, in words. Having no value breaks none. */
+export function describeBrokenLimits(screen: Screen, values: Record<FilteredValue, number | null>): string[] {
+  return filtersOf(screen).flatMap((filter) => {
+    const value = values[filter.key];
+    return value === null ? [] : (describeBreak(filter, value) ?? []);
+  });
+}
+
 const DECIMAL_NUMBER = /^-?(\d+|\d*\.\d+)(e[+-]?\d+)?$/i;
 
-function parseLimit(text: string): number | undefined {
+export function parseLimit(text: string): number | undefined {
   if (!DECIMAL_NUMBER.test(text)) return undefined;
   const value = Number(text);
   return Number.isFinite(value) ? value : undefined;

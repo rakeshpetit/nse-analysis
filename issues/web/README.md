@@ -26,3 +26,4 @@ Issues for the front-end in `web/`. Conventions are in [../README.md](../README.
 | 0050 | [Pick dates from a calendar](0050-date-picker.md) | AFK  | –          |
 | 0051 | [Choose the dates on the company page](0051-company-page-dates.md) | AFK  | –          |
 | 0052 | [Mark a Backtest's buys and sells on the company chart](0052-backtest-trade-markers.md) | AFK  | 0051       |
+| 0053 | [Choose what sells a Holding in a Backtest](0053-optional-exit-rules.md) | AFK  | –          |

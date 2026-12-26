@@ -28,6 +28,8 @@ An invalid setting gets a message on the page that says what is wrong with it.
 
 ### Trading rules
 
+#0053 has since changed what sells a Holding.
+
 - **Ranks** always come from the Screen Result of the Trading Day before the trade, and trades are at the open.
 - **First purchase**, on the start date: the best ranked Securities, with the seed split equally.
 - **Rebalance**, on the first Trading Day of each later month, up to and including the end date:

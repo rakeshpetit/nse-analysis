@@ -7,7 +7,8 @@
 }
 
 .settings label,
-.settings .field {
+.settings .field,
+.exitFields fieldset {
   display: grid;
   gap: 0.25rem;
   color: var(--muted);
@@ -20,6 +21,44 @@
 
 .settings .seed {
   width: 9rem;
+}
+
+.exitRules {
+  flex-basis: 100%;
+}
+
+.exitRules summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.exitFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+
+.exitFields fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.exitFields legend {
+  margin-bottom: 0.25rem;
+  padding: 0;
+}
+
+.exitFields fieldset div {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.exitFields input {
+  width: 100%;
+  min-width: 0;
 }
 
 .errors {

@@ -173,12 +173,16 @@ A Security a Backtest owns on a given day, with its quantity and buy price.
 _Avoid_: position, pick, constituent
 
 **Rebalance**:
-A Backtest's monthly round of trades, on the first Trading Day of the month, using the Screen Result of the Trading Day before. It sells the Holdings that no longer qualify and buys the best ranked Securities not already held. It never trims or tops up a Holding that stays. A sale that can't be made that day is made, and its replacement bought, on the first later Trading Day it can be. A Holding that has stopped trading for good is sold at its last close.
+A Backtest's monthly round of trades, on the first Trading Day of the month, using the Screen Result of the Trading Day before. It sells the Holdings past the Exit Rank or an Exit Limit, and those that left the Universe, and buys the best ranked Securities not already held. It never trims or tops up a Holding that stays. A sale that can't be made that day is made, and its replacement bought, on the first later Trading Day it can be. A Holding that has stopped trading for good is sold at its last close.
 _Avoid_: reset to equal weights, reshuffle
 
 **Exit Rank**:
-The lowest rank in the Screen Result a Holding may have and still be kept at a Rebalance. A Holding ranked below it, or not in the Screen Result at all, is sold. It is always a larger number than the number of Holdings the Backtest aims for.
+The lowest rank a Holding may have and still be kept at a Rebalance. A Holding that is not in the Screen Result is given the rank its Factor would take there, and one that traded but has no Factor to rank by is sold. It is always a larger number than the number of Holdings the Backtest aims for. A Backtest can have no Exit Rank, and then never sells on rank.
 _Avoid_: rank threshold, cutoff, stop loss
+
+**Exit Limit**:
+A limit on one of a Holding's values, such as its Volatility, Circuit Hits or close against a moving average, that gets it sold at a Rebalance when broken. It is separate from the Screen's own filters, which only decide what can be bought: failing one of those does not sell a Holding.
+_Avoid_: exit filter, sell rule, stop loss
 
 **Locked Day**:
 A Trading Day on which a Security traded at one price all day, above or below its previous close. A Backtest can't buy a Security locked above it or sell one locked below it.

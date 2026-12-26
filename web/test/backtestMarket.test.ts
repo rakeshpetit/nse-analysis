@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { backtestMarket, benchmarkCloses, openDb } from "../app/data.server";
 import { LOW_VOLATILITY, MODERATE_BETA_MOMENTUM } from "../app/screens";
 import { createTestDb, seedBar, seedFactor, seedIssueSize, type SeedFactor, type TestDb } from "./testDb";
@@ -19,7 +19,7 @@ afterAll(async () => {
 
 const market = () => backtestMarket(db, MODERATE_BETA_MOMENTUM);
 
-it("ranks a day's Screen Result and says why the others are missing from it", async () => {
+it("ranks a day's Screen Result and judges the Holdings against it", async () => {
   const seed = async (factor: Omit<SeedFactor, "date">, issueSize = 100_000_000) => {
     await seedBar(t.writer, { id: factor.id, date: DAY, close: factor.close ?? 100 });
     await seedFactor(t.writer, { ...factor, date: DAY });
@@ -34,19 +34,20 @@ it("ranks a day's Screen Result and says why the others are missing from it", as
   await seed({ id: "BETA", beta: 1.3 });
   await seed({ id: "SMALL" }, 1);
 
-  expect(await market().ranking(DAY)).toEqual(
-    ["FIRST", "SECOND"].map((id) => ({ securityId: id, symbol: id, name: id })),
-  );
   const ids = ["OUTSIDE", "MOVED", "BELOW", "UNRANKED", "BETA", "SMALL", "ABSENT"];
-  expect(Object.fromEntries(await market().whyNotRanked(DAY, ids))).toEqual({
+  const { ranking, pastExitLimit, standings } = await market().rankingDay(DAY, ids);
+  expect(ranking).toEqual(["FIRST", "SECOND"].map((id) => ({ securityId: id, symbol: id, name: id })));
+  expect(pastExitLimit).toEqual(new Set());
+  expect(Object.fromEntries([...standings].map(([id, s]) => [id, s.entryFailure]))).toEqual({
     OUTSIDE: "left the Universe",
     MOVED: "moved to Series BE",
     BELOW: "not above MA 200",
     UNRANKED: "no value to rank by",
     BETA: "Beta 1.3, max 1.25",
     SMALL: "Market Cap (₹ Cr) 0, min 900",
-    ABSENT: "didn’t trade on the ranking day",
   });
+  expect([...standings].filter(([, s]) => s.leftUniverse).map(([id]) => id)).toEqual(["OUTSIDE"]);
+  expect(standings.get("UNRANKED")!.rank).toBeNull();
 });
 
 it("finds Locked Days from the previous close, on the same share basis", async () => {
@@ -106,6 +107,47 @@ it("ranks and explains by the moving average the Screen asks for", async () => {
   await seedFactor(t.writer, { id: "UNDER200", date: day, ma50: 90, ma200: 110 });
   const market50 = backtestMarket(db, { ...LOW_VOLATILITY, aboveMa: 50 });
 
-  expect((await market50.ranking(day)).map((s) => s.symbol)).toEqual(["UNDER200"]);
-  expect(Object.fromEntries(await market50.whyNotRanked(day, ["UNDER50"]))).toEqual({ UNDER50: "not above MA 50" });
+  const { ranking, standings } = await market50.rankingDay(day, ["UNDER50"]);
+  expect(ranking.map((s) => s.symbol)).toEqual(["UNDER200"]);
+  expect(standings.get("UNDER50")!.entryFailure).toBe("not above MA 50");
+});
+
+describe("with Exit Limits", () => {
+  const day = "2026-11-24";
+  const seed = async (factor: Omit<SeedFactor, "date">) => {
+    await seedBar(t.writer, { id: factor.id, date: day, close: 100 });
+    await seedFactor(t.writer, { ...factor, date: day });
+  };
+  beforeAll(async () => {
+    await seed({ id: "CALM", volatility: 10 });
+    await seed({ id: "MIDDLE", volatility: 20, beta: 1.5, ma50: 100 });
+    await seed({ id: "FAILS", volatility: 25, beta: 2.1, ma50: 90 });
+    await seed({ id: "WILD", volatility: 30, beta: null, ma50: null });
+  });
+  const ids = ["CALM", "MIDDLE", "FAILS", "WILD"];
+  const screen = { ...LOW_VOLATILITY, limits: { maxBeta: 2 } };
+
+  it("ranks a Holding outside the Screen Result where its Factor puts it, moving nobody", async () => {
+    const lenient = { ...LOW_VOLATILITY, limits: { maxBeta: 1.6 } };
+    await seed({ id: "LAST", volatility: 40, beta: 1 });
+    const { ranking, standings } = await backtestMarket(db, lenient).rankingDay(day, [...ids, "LAST"]);
+
+    expect(ranking.map((s) => s.symbol)).toEqual(["CALM", "MIDDLE", "LAST"]);
+    expect([...standings].map(([id, s]) => [id, s.rank])).toEqual([
+      ["CALM", 1], ["MIDDLE", 2], ["FAILS", 3], ["WILD", 3], ["LAST", 3],
+    ]);
+  });
+
+  it("lists each one broken, but not at its limit or without a value", async () => {
+    const exits = { aboveMa: 50, limits: { maxBeta: 1.5, minVolatility: 20 } } as const;
+    const { pastExitLimit, standings } = await backtestMarket(db, screen, exits).rankingDay(day, ids);
+
+    expect(Object.fromEntries([...standings].map(([id, s]) => [id, s.brokenExitLimits]))).toMatchObject({
+      CALM: expect.arrayContaining(["Volatility 1y (%) 10, min 20"]),
+      MIDDLE: ["not above MA 50"],
+      FAILS: ["Beta 2.1, max 1.5"],
+      WILD: [],
+    });
+    expect(pastExitLimit).toEqual(new Set(["CALM", "MIDDLE"]));
+  });
 });

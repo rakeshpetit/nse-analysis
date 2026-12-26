@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { heldUntil, runBacktest, type BacktestMarket, type BacktestSettings } from "../app/backtest";
+import { heldUntil, runBacktest, type BacktestMarket, type BacktestSettings, type Standing } from "../app/backtest";
 
 /** Two Trading Days a month, plus the one before the start. */
 const DAYS = ["2026-01-30", "2026-02-02", "2026-02-03", "2026-03-02", "2026-03-03", "2026-04-01", "2026-04-02"];
@@ -8,14 +8,18 @@ const [D0, FEB1, FEB2, MAR1, MAR2, APR1, APR2] = DAYS as [string, string, string
 interface Scenario {
   /** Instead of DAYS. */
   days?: string[];
-  /** Symbols in rank order by ranking day; a day left out repeats the one before. */
+  /** Symbols in rank order by ranking day, the others being far below them; a day left out repeats the one before. */
   ranks: Record<string, string[]>;
+  /** What is unusual about a Security on a ranking day; a day left out repeats the one before, null is no Daily Bar. */
+  standings?: Record<string, Record<string, Partial<Standing> | null>>;
   /** Price by symbol and day; a day left out repeats the one before, null is no Daily Bar. */
   prices?: Record<string, Record<string, number | null>>;
   locked?: Record<string, Record<string, "above" | "below">>;
   factors?: Record<string, { exDate: string; factor: number }[]>;
   benchmark?: Record<string, number>;
 }
+
+const UNLISTED_RANK = 99;
 
 const latest = <T,>(byDay: Record<string, T>, day: string): T | undefined => {
   const key = Object.keys(byDay).filter((d) => d <= day).sort().at(-1);
@@ -29,8 +33,33 @@ function marketOf(scenario: Scenario): BacktestMarket {
     return price === undefined ? 100 : price;
   };
   return {
-    ranking: async (day) => latest(scenario.ranks, day)!.map((s) => ({ securityId: `id-${s}`, symbol: s, name: s })),
-    whyNotRanked: async (_, ids) => new Map(ids.map((id) => [id, "not above MA 200"])),
+    rankingDay: async (day, heldIds) => {
+      const ranked = latest(scenario.ranks, day)!;
+      const standingOf = (symbol: string): Standing | null => {
+        const unusual = latest(scenario.standings?.[symbol] ?? {}, day);
+        if (unusual === null) return null;
+        const place = ranked.indexOf(symbol) + 1;
+        return {
+          rank: place || UNLISTED_RANK,
+          entryFailure: place ? null : "not above MA 200",
+          leftUniverse: false,
+          brokenExitLimits: [],
+          ...unusual,
+        };
+      };
+      return {
+        ranking: ranked.map((s) => ({ securityId: `id-${s}`, symbol: s, name: s })),
+        pastExitLimit: new Set(
+          ranked.filter((s) => standingOf(s)?.brokenExitLimits.length).map((s) => `id-${s}`),
+        ),
+        standings: new Map(
+          heldIds.flatMap((id) => {
+            const standing = standingOf(id.slice(3));
+            return standing ? [[id, standing] as const] : [];
+          }),
+        ),
+      };
+    },
     openingTrades: async (day) =>
       new Map(
         symbols.flatMap((s) => {
@@ -124,10 +153,68 @@ describe("runBacktest", () => {
     expect(months[1]!.held).toMatchObject([{ symbol: "A", rank: 3 }, { symbol: "C", rank: 1 }]);
   });
 
-  it("sells a Holding that is no longer in the Screen Result, with the reason", async () => {
-    const { months } = await run({ ranks: { [D0]: ["A", "B"], [FEB2]: ["B", "C"] } });
+  describe("sells a Holding", () => {
+    const ranks = { [D0]: ["A", "B"], [FEB2]: ["B", "C", "D"] };
+    const judge = async (standing: Partial<Standing> | null, exitRank: number | null = 3) =>
+      (await run({ ranks, standings: { A: { [D0]: {}, [FEB2]: standing } } }, { exitRank })).months[1]!;
 
-    expect(months[1]!.sold).toMatchObject([{ symbol: "A", rank: null, reason: "not above MA 200" }]);
+    it("outside the Screen Result only by the place its Factor takes there", async () => {
+      const kept = await judge({ rank: 3, entryFailure: "Beta 1.3, max 1.25" });
+      expect(kept.sold).toEqual([]);
+      expect(kept.held[0]).toMatchObject({ symbol: "A", rank: 3, entryFailure: "Beta 1.3, max 1.25", saleWaiting: false });
+
+      expect((await judge({ rank: 4 })).sold).toMatchObject([{ symbol: "A", rank: 4, reason: "rank 4" }]);
+    });
+
+    it("at any rank only when there is an Exit Rank", async () => {
+      expect((await judge({ rank: 500 }, null)).sold).toEqual([]);
+    });
+
+    it("without a value to rank by only when there is an Exit Rank", async () => {
+      expect((await judge({ rank: null })).sold).toMatchObject([{ rank: null, reason: "no value to rank by" }]);
+      expect((await judge({ rank: null }, null)).sold).toEqual([]);
+    });
+
+    it("that left the Universe, even without an Exit Rank", async () => {
+      expect((await judge({ leftUniverse: true }, null)).sold).toMatchObject([{ reason: "left the Universe" }]);
+    });
+
+    it("for every rule it breaks", async () => {
+      const { sold } = await judge({ rank: 9, brokenExitLimits: ["not above MA 100", "Beta 2, max 1"] });
+      expect(sold).toMatchObject([{ reason: "rank 9 · not above MA 100 · Beta 2, max 1" }]);
+    });
+
+    it("but not for missing the ranking day", async () => {
+      const { sold, held } = await judge(null);
+      expect(sold).toEqual([]);
+      expect(held[0]).toMatchObject({ symbol: "A", rank: null, entryFailure: "didn’t trade on the ranking day" });
+    });
+  });
+
+  it("keeps a sale waiting when the Holding misses the next ranking day too", async () => {
+    const { months } = await run({
+      ranks: { [D0]: ["A", "B"], [FEB2]: ["B", "C"] },
+      standings: { A: { [D0]: {}, [MAR2]: null } },
+      locked: { A: { [MAR1]: "below", [MAR2]: "below" } },
+    });
+
+    expect(months[2]).toMatchObject({ sold: [{ symbol: "A", day: APR1, reason: "rank 99" }], notes: [] });
+  });
+
+  it("skips a Security already past an Exit Limit, at a Rebalance and when replacing a delayed sale", async () => {
+    const past = { brokenExitLimits: ["Volatility 1y (%) 70, max 60"] };
+    const { months } = await run({
+      ranks: { [D0]: ["HOT", "A", "B"], [FEB2]: ["B", "C"], [MAR1]: ["C", "D", "B"] },
+      standings: { HOT: { [D0]: past }, C: { [D0]: past } },
+      locked: { A: { [MAR1]: "below" } },
+    });
+
+    expect(months[0]).toMatchObject({
+      bought: [{ symbol: "A", rank: 2 }, { symbol: "B", rank: 3 }],
+      notes: [{ kind: "skipped", day: FEB1, reason: "pastExitLimit", symbols: ["HOT"] }],
+    });
+    expect(months[1]!.bought).toMatchObject([{ symbol: "D", day: MAR2, rank: 2 }]);
+    expect(months[1]!.notes).toContainEqual({ kind: "skipped", day: MAR2, reason: "pastExitLimit", symbols: ["C"] });
   });
 
   it("splits the cash across the empty places and leaves other Holdings alone", async () => {
@@ -172,7 +259,7 @@ describe("runBacktest", () => {
 
     expect(months[1]).toMatchObject({
       held: [{ symbol: "A", saleWaiting: true }, { symbol: "B", saleWaiting: false }],
-      sold: [{ symbol: "A", day: MAR2, price: 90, reason: "not above MA 200" }],
+      sold: [{ symbol: "A", day: MAR2, price: 90, reason: "rank 99" }],
       // A ranks first again that day, but isn't bought straight back.
       bought: [{ symbol: "D", day: MAR2, rank: 3, quantity: 9 }],
       notes: [{ kind: "saleDelayed", day: MAR1, symbol: "A", reason: "locked" }],
@@ -238,6 +325,20 @@ describe("runBacktest", () => {
       });
     });
 
+    it("even when no other rule would sell it", async () => {
+      const { months } = await run(
+        {
+          ranks: { [D0]: ["A", "B"] },
+          standings: { A: { [D0]: {}, [FEB2]: null } },
+          prices: { A: { [D0]: 100, [FEB2]: null } },
+        },
+        { exitRank: null },
+      );
+
+      expect(months[1]).toMatchObject({ sold: [], notes: [] });
+      expect(months[2]!.sold).toMatchObject([{ symbol: "A", reason: "stopped trading, last close 2 Feb 2026" }]);
+    });
+
     it("only when its last Daily Bar is more than 30 calendar days before the Rebalance", async () => {
       const ranks = { [D0]: ["A", "B"], [MAR2]: ["B"] };
       const prices = (lastDay: string) => ({ A: { [D0]: 100, [lastDay]: 100, [nextDay(lastDay)]: null } });
@@ -254,7 +355,7 @@ describe("runBacktest", () => {
     it("not when it trades again on the day of the Rebalance", async () => {
       const { months } = await run({ ranks, prices: { A: { [D0]: 100, [FEB2]: null, [APR1]: 70 } } });
 
-      expect(months[2]!.sold).toMatchObject([{ symbol: "A", day: APR1, price: 70, reason: "not above MA 200" }]);
+      expect(months[2]!.sold).toMatchObject([{ symbol: "A", day: APR1, price: 70, reason: "rank 99" }]);
     });
 
     it("and can buy it again once it trades and qualifies", async () => {

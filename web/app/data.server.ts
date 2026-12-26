@@ -1,8 +1,9 @@
 import pg from "pg";
 import type { ChartDates } from "./chartDates";
 import { RANGE_MONTHS, type Range } from "./ranges";
-import type { BacktestMarket, OpeningTrade, SecurityHistory } from "./backtest";
-import { checkLimits, describeFailedLimit, type RankingFactor, type Screen } from "./screens";
+import type { BacktestMarket, OpeningTrade, RankingDay, SecurityHistory } from "./backtest";
+import type { ExitLimits } from "./exitLimits";
+import { checkLimits, describeBrokenLimits, describeFailedLimit, type RankingFactor, type Screen } from "./screens";
 
 /**
  * Every query the web app makes lives in this module (ADR 0004). It reads the pipeline's
@@ -261,21 +262,23 @@ const SCREENED_TABLES = `
 /** True of every Security when the Screen has no moving average filter. */
 const passesMa = (screen: Screen) => (screen.aboveMa ? `COALESCE(f.close > f.ma_${screen.aboveMa}, false)` : "true");
 
+/** What a Security needs before its limits are checked. */
+const eligible = (screen: Screen, seriesParam: string) =>
+  `f.${RANKING_COLUMNS[screen.rankBy]} IS NOT NULL AND f.in_universe AND f.series = ANY(${seriesParam}) AND ${passesMa(screen)}`;
+
+const rankOrder = (screen: Screen) =>
+  `f.${RANKING_COLUMNS[screen.rankBy]} ${screen.direction === "highestFirst" ? "DESC" : "ASC"}, COALESCE(s.symbol, f.symbol)`;
+
 async function screenDay(
   db: Db,
   screen: Screen,
   tradeDate: string,
 ): Promise<Pick<ScreenResult, "securities" | "symbolsMissingValue">> {
-  const rankBy = `f.${RANKING_COLUMNS[screen.rankBy]}`;
-  const order = screen.direction === "highestFirst" ? "DESC" : "ASC";
   const { rows } = await db.query<UnrankedSecurity>(
     `SELECT ${SCREENED_COLUMNS}
      FROM ${SCREENED_TABLES}
-     WHERE f.trade_date = $1 AND ${rankBy} IS NOT NULL
-       AND f.in_universe
-       AND f.series = ANY($2)
-       AND ${passesMa(screen)}
-     ORDER BY ${rankBy} ${order}, COALESCE(s.symbol, f.symbol)`,
+     WHERE f.trade_date = $1 AND ${eligible(screen, "$2")}
+     ORDER BY ${rankOrder(screen)}`,
     [tradeDate, screen.series],
   );
 
@@ -304,22 +307,39 @@ export async function screenResult(db: Db, screen: Screen, date?: string): Promi
   return { tradingDays, tradeDate, ...(await screenDay(db, screen, tradeDate)) };
 }
 
-export function backtestMarket(db: Db, screen: Screen): BacktestMarket {
+/** `exitLimits` are only checked, never used to rank. */
+export function backtestMarket(db: Db, screen: Screen, exitLimits: ExitLimits = { limits: {} }): BacktestMarket {
+  const exitScreen: Screen = { ...screen, ...exitLimits };
   return {
-    async ranking(day) {
-      const { securities } = await screenDay(db, screen, day);
-      return securities.map(({ securityId, symbol, name }) => ({ securityId, symbol, name }));
-    },
-
-    async whyNotRanked(day, securityIds) {
-      const { rows } = await db.query<ExplainedSecurity>(
-        `SELECT ${SCREENED_COLUMNS}, f.in_universe AS "inUniverse", ${passesMa(screen)} AS "passesMa"
+    async rankingDay(day, heldIds) {
+      const { rows } = await db.query<JudgedSecurity>(
+        `SELECT ${SCREENED_COLUMNS}, f.in_universe AS "inUniverse", ${passesMa(screen)} AS "passesMa",
+                ${exitLimits.aboveMa ? `COALESCE(f.close <= f.ma_${exitLimits.aboveMa}, false)` : "false"} AS "breaksExitMa"
          FROM ${SCREENED_TABLES}
-         WHERE f.trade_date = $1 AND f.security_id = ANY($2)`,
-        [day, securityIds],
+         WHERE f.trade_date = $1 AND ((${eligible(screen, "$2")}) OR f.security_id = ANY($3))
+         ORDER BY ${rankOrder(screen)}`,
+        [day, screen.series, heldIds],
       );
-      const found = new Map(rows.map((row) => [row.securityId, row]));
-      return new Map(securityIds.map((id) => [id, whyNotScreened(screen, found.get(id))]));
+      const held = new Set(heldIds);
+      const result: RankingDay = { ranking: [], pastExitLimit: new Set(), standings: new Map() };
+      for (const row of rows) {
+        const { securityId, symbol, name } = row;
+        const entryFailure = whyNotScreened(screen, row);
+        const brokenExitLimits = describeBrokenLimits(exitScreen, row);
+        if (row.breaksExitMa) brokenExitLimits.unshift(`not above MA ${exitLimits.aboveMa}`);
+        if (held.has(securityId)) {
+          result.standings.set(securityId, {
+            rank: row[screen.rankBy] === null ? null : result.ranking.length + 1,
+            entryFailure,
+            leftUniverse: !row.inUniverse,
+            brokenExitLimits,
+          });
+        }
+        if (entryFailure !== null) continue;
+        result.ranking.push({ securityId, symbol, name });
+        if (brokenExitLimits.length > 0) result.pastExitLimit.add(securityId);
+      }
+      return result;
     },
 
     async openingTrades(day) {
@@ -367,15 +387,15 @@ export function backtestMarket(db: Db, screen: Screen): BacktestMarket {
   };
 }
 
-type ExplainedSecurity = UnrankedSecurity & { inUniverse: boolean; passesMa: boolean };
+type JudgedSecurity = UnrankedSecurity & { inUniverse: boolean; passesMa: boolean; breaksExitMa: boolean };
 
-function whyNotScreened(screen: Screen, security: ExplainedSecurity | undefined): string {
-  if (!security) return "didn’t trade on the ranking day";
+/** Null when it is in the Screen Result. */
+function whyNotScreened(screen: Screen, security: JudgedSecurity): string | null {
   if (!security.inUniverse) return "left the Universe";
   if (!screen.series.includes(security.series)) return `moved to Series ${security.series}`;
   if (!security.passesMa) return `not above MA ${screen.aboveMa}`;
   if (security[screen.rankBy] === null) return "no value to rank by";
-  return describeFailedLimit(screen, security) ?? "not in the Screen Result";
+  return describeFailedLimit(screen, security) ?? null;
 }
 
 /** The Benchmark's closes by Trading Day. */

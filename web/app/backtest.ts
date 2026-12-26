@@ -1,4 +1,4 @@
-/** The rules are in issues/web/0040-backtest-a-screen.md and 0047-sell-holdings-that-stopped-trading.md. */
+/** The rules are in issues/web: 0040-backtest-a-screen.md, 0047-sell-holdings-that-stopped-trading.md and 0053-optional-exit-rules.md. */
 
 import { formatDay } from "./format";
 
@@ -10,7 +10,8 @@ export interface BacktestSettings {
   startDay: string;
   endDay: string;
   stockCount: number;
-  exitRank: number;
+  /** Null never sells on rank. */
+  exitRank: number | null;
   seed: number;
 }
 
@@ -34,12 +35,29 @@ export interface SecurityHistory {
   factors: { exDate: string; factor: number }[];
 }
 
+/** How a Holding measures up on a ranking day. */
+export interface Standing {
+  /** The place its Factor takes in the Screen Result, even when it isn't in it; null without a value to rank by. */
+  rank: number | null;
+  /** Why it isn't in the Screen Result; null when it is. */
+  entryFailure: string | null;
+  leftUniverse: boolean;
+  /** Each Exit Limit it breaks, in words. */
+  brokenExitLimits: string[];
+}
+
+export interface RankingDay {
+  /** The Screen Result, in rank order. */
+  ranking: RankedSecurity[];
+  /** Those in the Screen Result that already break an Exit Limit. */
+  pastExitLimit: Set<string>;
+  /** By Security, for the Holdings that traded that day. */
+  standings: Map<string, Standing>;
+}
+
 /** What a Backtest needs to know about one Screen's past. */
 export interface BacktestMarket {
-  /** The Screen Result of a Trading Day, in rank order. */
-  ranking(day: string): Promise<RankedSecurity[]>;
-  /** Why each of these Securities is not in that day's Screen Result. */
-  whyNotRanked(day: string, securityIds: string[]): Promise<Map<string, string>>;
+  rankingDay(day: string, heldIds: string[]): Promise<RankingDay>;
   /** Every Security that traded on a day. */
   openingTrades(day: string): Promise<Map<string, OpeningTrade>>;
   /** From a day after `from` for Adjustment Factors, and from `from` for closes. */
@@ -61,7 +79,7 @@ export interface Sold {
   name: string;
   day: string;
   rankWhenBought: number;
-  /** Null when it was not in the Screen Result. */
+  /** Null when it had no value to rank by, or didn't trade on the ranking day. */
   rank: number | null;
   reason: string;
   boughtOn: string;
@@ -85,11 +103,13 @@ export interface Held {
   share: number;
   gainPct: number;
   saleWaiting: boolean;
+  /** Why it couldn't be bought today; null when it passes the Screen. */
+  entryFailure: string | null;
   /** The last Trading Day it traded on, when that is before the day shown. */
   lastTradedOn: string | null;
 }
 
-export type SkipReason = "locked" | "notTraded" | "tooDear";
+export type SkipReason = "pastExitLimit" | "locked" | "notTraded" | "tooDear";
 
 export type BacktestNote =
   | { kind: "skipped"; day: string; reason: SkipReason; symbols: string[] }
@@ -133,6 +153,7 @@ export interface Backtest {
 interface Holding extends RankedSecurity {
   rankWhenBought: number;
   rank: number | null;
+  entryFailure: string | null;
   boughtOn: string;
   boughtAt: number;
   boughtQuantity: number;
@@ -212,17 +233,21 @@ export async function runBacktest(
   }
 
   async function trade(day: string, previousDay: string, isRebalance: boolean, month: BacktestMonth) {
-    const [ranking, opening] = await Promise.all([market.ranking(previousDay), market.openingTrades(day)]);
-    const rankOf = new Map(ranking.map((s, i) => [s.securityId, i + 1]));
+    const heldIds = holdings.map((h) => h.securityId);
+    const [{ ranking, pastExitLimit, standings }, opening] = await Promise.all([
+      market.rankingDay(previousDay, heldIds),
+      market.openingTrades(day),
+    ]);
 
     if (isRebalance) {
-      const unranked = holdings.filter((h) => !rankOf.has(h.securityId)).map((h) => h.securityId);
-      const reasons = unranked.length > 0 ? await market.whyNotRanked(previousDay, unranked) : new Map<string, string>();
       for (const holding of holdings) {
+        const standing = standings.get(holding.securityId);
+        holding.rank = standing?.rank ?? null;
+        holding.entryFailure = standing ? standing.entryFailure : "didn’t trade on the ranking day";
+        // Nothing new to judge it on, so a sale already waiting still is.
+        if (!standing) continue;
         const wasWaiting = holding.saleReason !== null;
-        holding.rank = rankOf.get(holding.securityId) ?? null;
-        if (holding.rank === null) holding.saleReason = reasons.get(holding.securityId) ?? "not in the Screen Result";
-        else holding.saleReason = holding.rank > exitRank ? `rank ${holding.rank}` : null;
+        holding.saleReason = whySell(standing, exitRank);
         if (wasWaiting && holding.saleReason === null) {
           month.notes.push({ kind: "saleCancelled", day, symbol: holding.symbol });
         }
@@ -231,10 +256,10 @@ export async function runBacktest(
 
     const soldIds = new Set<string>();
     for (const holding of holdings) {
-      if (holding.saleReason === null) continue;
       const trading = opening.get(holding.securityId);
       const hasStopped =
         isRebalance && !trading && calendarDaysBetween(holding.lastTradedOn, day) > STOPPED_TRADING_DAYS;
+      if (holding.saleReason === null && !hasStopped) continue;
       if (!hasStopped && (!trading || trading.locked === "below")) {
         if (isRebalance) {
           month.notes.push({
@@ -253,7 +278,7 @@ export async function runBacktest(
         day,
         rankWhenBought: holding.rankWhenBought,
         rank: holding.rank,
-        reason: hasStopped ? `stopped trading, last close ${formatDay(holding.lastTradedOn)}` : holding.saleReason,
+        reason: hasStopped ? `stopped trading, last close ${formatDay(holding.lastTradedOn)}` : holding.saleReason!,
         boughtOn: holding.boughtOn,
         boughtAt: holding.boughtAt,
         boughtQuantity: holding.boughtQuantity,
@@ -270,13 +295,14 @@ export async function runBacktest(
     if (emptyPlaces === 0) return;
     const placeMoney = cash / emptyPlaces;
     const unavailable = new Set([...soldIds, ...holdings.map((h) => h.securityId)]);
-    const skipped: Record<SkipReason, string[]> = { locked: [], notTraded: [], tooDear: [] };
+    const skipped: Record<SkipReason, string[]> = { pastExitLimit: [], locked: [], notTraded: [], tooDear: [] };
     const purchases: { security: RankedSecurity; rank: number; price: number; quantity: number }[] = [];
     for (const [i, security] of ranking.entries()) {
       if (purchases.length === emptyPlaces) break;
       if (unavailable.has(security.securityId)) continue;
       const trading = opening.get(security.securityId);
-      if (!trading) skipped.notTraded.push(security.symbol);
+      if (pastExitLimit.has(security.securityId)) skipped.pastExitLimit.push(security.symbol);
+      else if (!trading) skipped.notTraded.push(security.symbol);
       else if (trading.locked === "above") skipped.locked.push(security.symbol);
       else {
         const quantity = Math.floor(placeMoney / trading.open);
@@ -294,6 +320,7 @@ export async function runBacktest(
         ...security,
         rankWhenBought: rank,
         rank,
+        entryFailure: null,
         boughtOn: day,
         boughtAt: price,
         boughtQuantity: quantity,
@@ -306,7 +333,7 @@ export async function runBacktest(
       });
     }
 
-    for (const reason of ["locked", "notTraded", "tooDear"] as const) {
+    for (const reason of ["pastExitLimit", "locked", "notTraded", "tooDear"] as const) {
       if (skipped[reason].length > 0) month.notes.push({ kind: "skipped", day, reason, symbols: skipped[reason] });
     }
     const stillEmpty = emptyPlaces - purchases.length;
@@ -343,6 +370,17 @@ export async function runBacktest(
   };
 }
 
+/** Every rule a Holding breaks, or null when it is kept. */
+function whySell({ rank, leftUniverse, brokenExitLimits }: Standing, exitRank: number | null): string | null {
+  const reasons = [...brokenExitLimits];
+  if (exitRank !== null) {
+    if (rank === null) reasons.unshift("no value to rank by");
+    else if (rank > exitRank) reasons.unshift(`rank ${rank}`);
+  }
+  if (leftUniverse) reasons.unshift("left the Universe");
+  return reasons.length === 0 ? null : reasons.join(" · ");
+}
+
 function applyFactors(holding: Holding, previousDay: string, day: string, notes: BacktestNote[]) {
   for (const { exDate, factor } of holding.history.factors) {
     if (exDate <= previousDay || exDate > day) continue;
@@ -366,6 +404,7 @@ function heldRow(holding: Holding, day: string, totalValue: number): Held {
     share: (value * 100) / totalValue,
     gainPct: pctChange(holding.cost, value),
     saleWaiting: holding.saleReason !== null,
+    entryFailure: holding.entryFailure,
     lastTradedOn: holding.lastTradedOn < day ? holding.lastTradedOn : null,
   };
 }

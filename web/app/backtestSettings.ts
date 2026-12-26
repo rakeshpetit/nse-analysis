@@ -51,7 +51,8 @@ export function parseBacktestSettings(
   for (const param of BACKTEST_PARAMS) {
     const text = searchParams.get(param)?.trim();
     if (text === undefined) continue;
-    if (text === "" || text === defaults[param]) redundantParams.push(param);
+    // An empty Exit Rank means none; elsewhere empty means the default.
+    if ((text === "" && param !== "exitRank") || text === defaults[param]) redundantParams.push(param);
     else entered[param] = text;
   }
 
@@ -80,9 +81,9 @@ export function parseBacktestSettings(
   const stockCount = parseWhole(entered.stocks);
   const stockCountIsValid = stockCount !== undefined && stockCount >= 1 && stockCount <= MAX_STOCK_COUNT;
   if (!stockCountIsValid) errors.push(`The number of stocks must be a whole number from 1 to ${MAX_STOCK_COUNT}.`);
-  const exitRank = parseWhole(entered.exitRank);
+  const exitRank = entered.exitRank === "" ? null : parseWhole(entered.exitRank);
   if (exitRank === undefined) errors.push("The Exit Rank must be a whole number.");
-  else if (stockCountIsValid && exitRank <= stockCount) {
+  else if (exitRank !== null && stockCountIsValid && exitRank <= stockCount) {
     errors.push(
       `The Exit Rank must be higher than the number of stocks (${stockCount}). Otherwise a stock could be sold and be good enough to buy again at once.`,
     );
