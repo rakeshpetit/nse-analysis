@@ -340,6 +340,8 @@ returns are those dated after its first day.
 | `sharpe_return_1y` | `absolute_return_1y` ÷ `volatility_1y`, no risk-free rate |
 | `beta_1y` | Covariance of the Security's and Benchmark's returns ÷ the Benchmark's variance. Both returns run between consecutive days on which both have a close |
 | `sharpe_return_9m`, `_6m`, `_3m` | As `sharpe_return_1y`, over a 9, 6 or 3 month Lookback Window |
+| `volatility_9m`, `_6m` | As `volatility_1y`, over a 9 or 6 month Lookback Window |
+| `beta_9m`, `beta_6m` | As `beta_1y`, over a 9 or 6 month Lookback Window |
 | `averaged_sharpe_return` | (`sharpe_return_1y` + 9m + 6m + 3m) ÷ 4. NULL if any of the four is NULL |
 | `circuit_hits_1y` | Circuit Hits in the 1y window, upper and lower together (see below) |
 | `ma_20`, `ma_50`, `ma_100`, `ma_200` | Mean of the Security's last N closes, ending on the day |

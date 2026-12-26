@@ -66,6 +66,8 @@ const SERIES = `
 /** The Lookback Windows, in months, that get a Sharpe Return. */
 const SHORT_WINDOW_MONTHS = [9, 6, 3] as const;
 const WINDOW_MONTHS = [12, ...SHORT_WINDOW_MONTHS];
+/** The Ranking Windows shorter than a year. */
+const SHORT_RANKING_MONTHS = [9, 6] as const;
 
 /** The Lookback Windows ending on each Trading Day that gets Factors, as start date and Trading Day count. */
 const WINDOWS = `
@@ -87,13 +89,14 @@ const WINDOWS = `
   WHERE d.trade_date >= __FROM__`;
 
 /**
- * Volatility and Absolute Return of one window, null unless the Security has a bar before the window
+ * Volatility, Beta and Absolute Return of one window, null unless the Security has a bar before the window
  * starts and on enough of its Trading Days.
  */
 const shortWindow = (m: number) => `
   LEFT JOIN LATERAL (
     SELECT stddev_samp(f.daily_return) FILTER (WHERE f.trade_date > w.start_${m}m)
-             * sqrt(${TRADING_DAYS_PER_YEAR}) * 100 AS volatility
+             * sqrt(${TRADING_DAYS_PER_YEAR}) * 100 AS volatility,
+           regr_slope(f.paired_return, f.bench_return) FILTER (WHERE f.trade_date > w.start_${m}m) AS beta
     FROM factor_bar f
     WHERE f.security_id = b.security_id AND f.trade_date BETWEEN w.start_${m}m AND b.trade_date
     HAVING count(*) * 100 >= w.days_${m}m * ${MIN_TRADED_PERCENT}
@@ -113,13 +116,15 @@ const FACTORS = `
   INSERT INTO adjusted.screen_factor
     (security_id, symbol, trade_date, series, close, in_universe, absolute_return_1y, volatility_1y,
      positive_days_1y, sharpe_return_1y, sharpe_return_9m, sharpe_return_6m, sharpe_return_3m, averaged_sharpe_return,
-     beta_1y, circuit_hits_1y, ma_20, ma_50, ma_100, ma_200, high_52w, median_turnover_1y)
+     beta_1y, circuit_hits_1y, ma_20, ma_50, ma_100, ma_200, high_52w, median_turnover_1y,
+     ${SHORT_RANKING_MONTHS.map((m) => `volatility_${m}m, beta_${m}m`).join(", ")})
   SELECT b.security_id, b.symbol, b.trade_date, b.series, b.adjusted_close,
          EXISTS (SELECT 1 FROM core.security_name n WHERE n.security_id = b.security_id),
          r.absolute_return, year.volatility, year.positive_days, r.absolute_return / nullif(year.volatility, 0),
          ${SHORT_WINDOW_MONTHS.map(sharpe).join(",\n         ")},
          (r.absolute_return / nullif(year.volatility, 0) + ${SHORT_WINDOW_MONTHS.map(sharpe).join(" + ")}) / 4,
-         year.beta, year.circuit_hits, b.ma_20, b.ma_50, b.ma_100, b.ma_200, year.high, year.median_turnover
+         year.beta, year.circuit_hits, b.ma_20, b.ma_50, b.ma_100, b.ma_200, year.high, year.median_turnover,
+         ${SHORT_RANKING_MONTHS.map((m) => `v${m}.volatility, v${m}.beta`).join(", ")}
   FROM factor_bar b
   JOIN factor_window w USING (trade_date)
   LEFT JOIN LATERAL (

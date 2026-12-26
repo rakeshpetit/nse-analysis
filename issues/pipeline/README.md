@@ -34,3 +34,4 @@ Issues for the NSE data pipeline (`pipeline/`). Conventions are in [../README.md
 | 0045 | [Renames NSE doesn't list](0045-renames-nse-does-not-list.md) | AFK  | 0044 |
 | 0046 | [Count companies that have since left NSE](0046-universe-as-of-the-day.md) | HITL | 0044, 0045 |
 | 0048 | [Review October 2019 to August 2024](0048-review-october-2019-to-august-2024.md) | HITL | 0044, 0045 |
+| 0054 | [Volatility and Beta over 9 and 6 months](0054-volatility-and-beta-over-9-and-6-months.md) | AFK  | – |

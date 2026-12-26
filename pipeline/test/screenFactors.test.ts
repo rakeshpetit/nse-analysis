@@ -24,6 +24,7 @@ const RETURNS = WINDOW.length - 1;
 const SPLIT_DAY = "2026-03-02";
 const NO_BENCHMARK_DAY = "2026-05-14";
 const LISTED_LATE = "2026-06-05";
+const LISTED_EIGHT_MONTHS_BEFORE = "2026-02-05";
 
 /** Up 1% × `scale` then down 1% × `scale`, on alternate days. */
 const zigzag = (scale: number) => {
@@ -51,6 +52,7 @@ const SECURITIES: Record<string, (day: string, i: number) => Bar | undefined> = 
     turnoverLacs: day < "2025-10-03" ? 9000 : day === "2026-01-15" ? 8000 : 250,
   }),
   RECENT: (day) => (day >= LISTED_LATE ? { close: 100 } : undefined),
+  EIGHTMONTHS: (day, i) => (day >= LISTED_EIGHT_MONTHS_BEFORE ? { close: zigzag(2)[i]! } : undefined),
   PATCHY: (_, i) => (i % 8 === 7 ? undefined : { close: 100 + (i % 2) }),
   GAPPY: (_, i) => (i % 20 === 19 ? undefined : { close: 100 + (i % 2) }),
   FUNDETF: () => ({ close: 50 }),
@@ -198,6 +200,8 @@ interface Factors {
   in_universe: boolean;
   absolute_return_1y: number | null;
   volatility_1y: number | null;
+  volatility_9m: number | null;
+  volatility_6m: number | null;
   positive_days_1y: number | null;
   sharpe_return_1y: number | null;
   sharpe_return_9m: number | null;
@@ -205,6 +209,8 @@ interface Factors {
   sharpe_return_3m: number | null;
   averaged_sharpe_return: number | null;
   beta_1y: number | null;
+  beta_9m: number | null;
+  beta_6m: number | null;
   circuit_hits_1y: number | null;
   ma_20: number | null;
   ma_50: number | null;
@@ -229,15 +235,30 @@ const firstAndLast = async () =>
 const twiceReturn = () => ((1 - 0.02 ** 2) ** (RETURNS / 2) - 1) * 100;
 const twiceVolatility = () => 2 * Math.sqrt(RETURNS / (RETURNS - 1)) * Math.sqrt(252);
 
-/** Sharpe Return of a window's closes, with the sample standard deviation of its daily returns. */
-function sharpeOf(closes: number[]): number {
+/** With the sample standard deviation of the closes' daily returns. */
+function volatilityOf(closes: number[]): number {
   const returns = closes.slice(1).map((c, i) => c / closes[i]! - 1);
   const mean = returns.reduce((a, r) => a + r, 0) / returns.length;
   const variance = returns.reduce((a, r) => a + (r - mean) ** 2, 0) / (returns.length - 1);
-  return ((closes.at(-1)! / closes[0]! - 1) * 100) / (Math.sqrt(variance) * Math.sqrt(252) * 100);
+  return Math.sqrt(variance) * Math.sqrt(252) * 100;
 }
-const twiceSharpeFrom = (windowStart: string) =>
-  sharpeOf(zigzag(2).slice(DAYS.indexOf(windowStart), DAYS.indexOf(DAY) + 1));
+const sharpeOf = (closes: number[]) => ((closes.at(-1)! / closes[0]! - 1) * 100) / volatilityOf(closes);
+const twiceClosesFrom = (windowStart: string) => zigzag(2).slice(DAYS.indexOf(windowStart), DAYS.indexOf(DAY) + 1);
+const twiceSharpeFrom = (windowStart: string) => sharpeOf(twiceClosesFrom(windowStart));
+
+/** Slope of TWICE's returns on the Benchmark's, between the window's days that have a Benchmark close. */
+function twiceBetaFrom(windowStart: string): number {
+  const paired = DAYS.map((_, i) => i).filter(
+    (i) => i >= DAYS.indexOf(windowStart) && i <= DAYS.indexOf(DAY) && DAYS[i] !== NO_BENCHMARK_DAY,
+  );
+  const returnsOf = (closes: number[]) => paired.slice(1).map((day, i) => closes[day]! / closes[paired[i]!]! - 1);
+  const [ys, xs] = [returnsOf(zigzag(2)), returnsOf(BENCHMARK)];
+  const mean = (values: number[]) => values.reduce((a, v) => a + v, 0) / values.length;
+  const [meanY, meanX] = [mean(ys), mean(xs)];
+  return (
+    xs.reduce((a, x, i) => a + (x - meanX) * (ys[i]! - meanY), 0) / xs.reduce((a, x) => a + (x - meanX) ** 2, 0)
+  );
+}
 /** A year before DAY is 2025-10-05; 9, 6 and 3 months before are 2026-01-05, 04-05 and 07-05 (Sundays, so the Friday). */
 const NINE_MONTH_START = "2026-01-05";
 const SIX_MONTH_START = "2026-04-03";
@@ -267,6 +288,25 @@ describe("build: Factors", () => {
     expect(f.sharpe_return_6m).toBeCloseTo(six!, 8);
     expect(f.sharpe_return_3m).toBeCloseTo(three!, 8);
     expect(f.averaged_sharpe_return).toBeCloseTo((twiceReturn() / twiceVolatility() + nine! + six! + three!) / 4, 8);
+  });
+
+  it("computes Volatility and Beta over 9 and 6 month windows, skipping a day with no Benchmark close", async () => {
+    expect(NO_BENCHMARK_DAY > SIX_MONTH_START).toBe(true);
+    const f = await factors("TWICE");
+
+    expect(f.volatility_9m).toBeCloseTo(volatilityOf(twiceClosesFrom(NINE_MONTH_START)), 8);
+    expect(f.volatility_6m).toBeCloseTo(volatilityOf(twiceClosesFrom(SIX_MONTH_START)), 8);
+    expect(f.beta_9m).toBeCloseTo(twiceBetaFrom(NINE_MONTH_START), 8);
+    expect(f.beta_6m).toBeCloseTo(twiceBetaFrom(SIX_MONTH_START), 8);
+    expect((await factors("MIRROR")).beta_6m).toBeCloseTo(1, 8);
+  });
+
+  it("gives a Security with 8 months of history only the 6 month Volatility and Beta", async () => {
+    const f = await factors("EIGHTMONTHS");
+
+    expect(f.volatility_6m).toBeCloseTo(volatilityOf(twiceClosesFrom(SIX_MONTH_START)), 8);
+    expect(f.beta_6m).toBeCloseTo(twiceBetaFrom(SIX_MONTH_START), 8);
+    expect(f).toMatchObject({ volatility_9m: null, beta_9m: null, volatility_1y: null, beta_1y: null });
   });
 
   it("has no Averaged Sharpe Return when any of the four windows lacks enough history", async () => {
