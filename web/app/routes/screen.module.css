@@ -35,6 +35,15 @@
   font-weight: 600;
 }
 
+.filters section {
+  margin-top: 1.25rem;
+}
+
+.filters h2 {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+}
+
 .filters fieldset {
   display: flex;
   gap: 0.5rem;

@@ -145,9 +145,31 @@ describe("with Exit Limits", () => {
     expect(Object.fromEntries([...standings].map(([id, s]) => [id, s.brokenExitLimits]))).toMatchObject({
       CALM: expect.arrayContaining(["Volatility 1y (%) 10, min 20"]),
       MIDDLE: ["not above MA 50"],
-      FAILS: ["Beta 2.1, max 1.5"],
+      FAILS: ["Beta 1y 2.1, max 1.5"],
       WILD: [],
     });
     expect(pastExitLimit).toEqual(new Set(["CALM", "MIDDLE"]));
   });
+});
+
+it("ranks, limits and sells by the Screen's Ranking Window", async () => {
+  const day = "2026-11-26";
+  const seed = async (factor: Omit<SeedFactor, "date">) => {
+    await seedBar(t.writer, { id: factor.id, date: day, close: 100 });
+    await seedFactor(t.writer, { ...factor, date: day });
+  };
+  await seed({ id: "CALM_NOW", volatility: 50, volatility6m: 5, beta: 3 });
+  await seed({ id: "CALM_BEFORE", volatility: 5, volatility6m: 50 });
+  await seed({ id: "HIGH_BETA_NOW", volatility6m: 20, beta6m: 3 });
+  await seed({ id: "NEWLY_LISTED", volatility: null, sharpeReturn: null, beta: null, volatility6m: 1 });
+  const screen = { ...LOW_VOLATILITY, rankingWindow: 6, limits: { maxBeta: 2 } } as const;
+  const ids = ["CALM_NOW", "CALM_BEFORE", "HIGH_BETA_NOW", "NEWLY_LISTED"];
+
+  const { ranking, standings } = await backtestMarket(db, screen, { limits: { maxVolatility: 40 } }).rankingDay(day, ids);
+
+  expect(ranking.map((s) => s.symbol)).toEqual(["CALM_NOW", "CALM_BEFORE"]);
+  expect(standings.get("CALM_NOW")).toMatchObject({ rank: 1, brokenExitLimits: [] });
+  expect(standings.get("CALM_BEFORE")).toMatchObject({ rank: 2, brokenExitLimits: ["Volatility 6m (%) 50, max 40"] });
+  expect(standings.get("HIGH_BETA_NOW")).toMatchObject({ rank: 2, entryFailure: "Beta 6m 3, max 2" });
+  expect(standings.get("NEWLY_LISTED")).toMatchObject({ rank: null, entryFailure: "no value to rank by" });
 });

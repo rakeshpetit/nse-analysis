@@ -3,7 +3,7 @@ import type { ChartDates } from "./chartDates";
 import { RANGE_MONTHS, type Range } from "./ranges";
 import type { BacktestMarket, OpeningTrade, RankingDay, SecurityHistory } from "./backtest";
 import type { ExitLimits } from "./exitLimits";
-import { checkLimits, describeBrokenLimits, describeFailedLimit, type RankingFactor, type Screen } from "./screens";
+import { checkLimits, describeBrokenLimits, describeFailedLimit, shortWindowName, type RankingFactor, type Screen } from "./screens";
 
 /**
  * Every query the web app makes lives in this module (ADR 0004). It reads the pipeline's
@@ -179,7 +179,7 @@ export interface ScreenedSecurity {
   /** Market Cap in ₹ crore; null when no Issue Size is known by that day. */
   marketCapCr: number | null;
   absoluteReturn: number;
-  /** Null when the Volatility is zero. */
+  /** This, Beta and Volatility cover the Screen's Ranking Window, or 1y when it has none. Null when the Volatility is zero. */
   sharpeReturn: number | null;
   beta: number | null;
   volatility: number;
@@ -207,12 +207,16 @@ export interface ScreenResult {
   symbolsMissingValue: string[];
 }
 
-const RANKING_COLUMNS: Record<RankingFactor, string> = {
-  sharpeReturn: "sharpe_return_1y",
-  averagedSharpeReturn: "averaged_sharpe_return",
-  volatility: "volatility_1y",
-  beta: "beta_1y",
-};
+function rankingColumn({ rankBy, rankingWindow }: Screen): string {
+  const windowName = shortWindowName(rankingWindow ?? 12);
+  const columns: Record<RankingFactor, string> = {
+    sharpeReturn: `sharpe_return_${windowName}`,
+    averagedSharpeReturn: "averaged_sharpe_return",
+    volatility: `volatility_${windowName}`,
+    beta: `beta_${windowName}`,
+  };
+  return columns[rankBy];
+}
 
 /** Every Trading Day that has Factors, newest first. */
 export async function factorDays(db: Db): Promise<string[]> {
@@ -230,16 +234,16 @@ export async function firstMarketCapDay(db: Db): Promise<string | null> {
 
 type UnrankedSecurity = Omit<ScreenedSecurity, "rank">;
 
-const SCREENED_COLUMNS = `
+const screenedColumns = ({ rankingWindow = 12 }: Screen) => `
   f.security_id AS "securityId",
   COALESCE(s.symbol, f.symbol) AS symbol,
   COALESCE(n.name, s.symbol, f.symbol) AS name,
   f.series,
   (i.issue_size * b.close / 10000000)::float8 AS "marketCapCr",
   f.absolute_return_1y AS "absoluteReturn",
-  f.sharpe_return_1y AS "sharpeReturn",
-  f.beta_1y AS beta,
-  f.volatility_1y AS volatility,
+  f.sharpe_return_${shortWindowName(rankingWindow)} AS "sharpeReturn",
+  f.beta_${shortWindowName(rankingWindow)} AS beta,
+  f.volatility_${shortWindowName(rankingWindow)} AS volatility,
   f.positive_days_1y AS "positiveDays",
   f.ma_200 AS ma200,
   f.close::float8 AS close,
@@ -262,12 +266,15 @@ const SCREENED_TABLES = `
 /** True of every Security when the Screen has no moving average filter. */
 const passesMa = (screen: Screen) => (screen.aboveMa ? `COALESCE(f.close > f.ma_${screen.aboveMa}, false)` : "true");
 
+/** Every Ranking Window asks for the 1y Factors, so that they all rank the same companies. */
+const isRankable = (screen: Screen) => `(f.${rankingColumn(screen)} IS NOT NULL AND f.volatility_1y IS NOT NULL)`;
+
 /** What a Security needs before its limits are checked. */
 const eligible = (screen: Screen, seriesParam: string) =>
-  `f.${RANKING_COLUMNS[screen.rankBy]} IS NOT NULL AND f.in_universe AND f.series = ANY(${seriesParam}) AND ${passesMa(screen)}`;
+  `${isRankable(screen)} AND f.in_universe AND f.series = ANY(${seriesParam}) AND ${passesMa(screen)}`;
 
 const rankOrder = (screen: Screen) =>
-  `f.${RANKING_COLUMNS[screen.rankBy]} ${screen.direction === "highestFirst" ? "DESC" : "ASC"}, COALESCE(s.symbol, f.symbol)`;
+  `f.${rankingColumn(screen)} ${screen.direction === "highestFirst" ? "DESC" : "ASC"}, COALESCE(s.symbol, f.symbol)`;
 
 async function screenDay(
   db: Db,
@@ -275,7 +282,7 @@ async function screenDay(
   tradeDate: string,
 ): Promise<Pick<ScreenResult, "securities" | "symbolsMissingValue">> {
   const { rows } = await db.query<UnrankedSecurity>(
-    `SELECT ${SCREENED_COLUMNS}
+    `SELECT ${screenedColumns(screen)}
      FROM ${SCREENED_TABLES}
      WHERE f.trade_date = $1 AND ${eligible(screen, "$2")}
      ORDER BY ${rankOrder(screen)}`,
@@ -313,7 +320,7 @@ export function backtestMarket(db: Db, screen: Screen, exitLimits: ExitLimits = 
   return {
     async rankingDay(day, heldIds) {
       const { rows } = await db.query<JudgedSecurity>(
-        `SELECT ${SCREENED_COLUMNS}, f.in_universe AS "inUniverse", ${passesMa(screen)} AS "passesMa",
+        `SELECT ${screenedColumns(screen)}, f.in_universe AS "inUniverse", ${isRankable(screen)} AS "isRankable", ${passesMa(screen)} AS "passesMa",
                 ${exitLimits.aboveMa ? `COALESCE(f.close <= f.ma_${exitLimits.aboveMa}, false)` : "false"} AS "breaksExitMa"
          FROM ${SCREENED_TABLES}
          WHERE f.trade_date = $1 AND ((${eligible(screen, "$2")}) OR f.security_id = ANY($3))
@@ -329,7 +336,7 @@ export function backtestMarket(db: Db, screen: Screen, exitLimits: ExitLimits = 
         if (row.breaksExitMa) brokenExitLimits.unshift(`not above MA ${exitLimits.aboveMa}`);
         if (held.has(securityId)) {
           result.standings.set(securityId, {
-            rank: row[screen.rankBy] === null ? null : result.ranking.length + 1,
+            rank: row.isRankable ? result.ranking.length + 1 : null,
             entryFailure,
             leftUniverse: !row.inUniverse,
             brokenExitLimits,
@@ -387,14 +394,14 @@ export function backtestMarket(db: Db, screen: Screen, exitLimits: ExitLimits = 
   };
 }
 
-type JudgedSecurity = UnrankedSecurity & { inUniverse: boolean; passesMa: boolean; breaksExitMa: boolean };
+type JudgedSecurity = UnrankedSecurity & { inUniverse: boolean; isRankable: boolean; passesMa: boolean; breaksExitMa: boolean };
 
 /** Null when it is in the Screen Result. */
 function whyNotScreened(screen: Screen, security: JudgedSecurity): string | null {
   if (!security.inUniverse) return "left the Universe";
   if (!screen.series.includes(security.series)) return `moved to Series ${security.series}`;
   if (!security.passesMa) return `not above MA ${screen.aboveMa}`;
-  if (security[screen.rankBy] === null) return "no value to rank by";
+  if (!security.isRankable) return "no value to rank by";
   return describeFailedLimit(screen, security) ?? null;
 }
 

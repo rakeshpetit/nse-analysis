@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyLimitParams, changedFilterParams, checkLimits, filtersOf, LOW_VOLATILITY, MODERATE_BETA_MOMENTUM, SCREENS } from "../app/screens";
+import { applyLimitParams, changedFilterParams, checkLimits, filtersOf, LOW_VOLATILITY, MODERATE_BETA_MOMENTUM, SCREENS, SHARPE_MOMENTUM } from "../app/screens";
 
 const apply = (query: string, screen = MODERATE_BETA_MOMENTUM) =>
   applyLimitParams(screen, new URLSearchParams(query));
@@ -106,6 +106,55 @@ describe("the moving average filter", () => {
     const params = changedFilterParams(LOW_VOLATILITY, new URLSearchParams("aboveMa=50&date=2026-11-12"));
 
     expect(params.toString()).toBe("aboveMa=50");
+  });
+});
+
+describe("the Ranking Window", () => {
+  it.each([9, 6])("can be set to %d months, keeping the limits given", (months) => {
+    const result = apply(`rankingWindow=${months}&maxVolatility=40`, SHARPE_MOMENTUM)!;
+
+    expect(result).toMatchObject({ isChanged: true, redundantParams: [] });
+    expect(result.screen.rankingWindow).toBe(months);
+    expect(result.screen.limits).toEqual({ ...SHARPE_MOMENTUM.limits, maxVolatility: 40 });
+  });
+
+  it("reports the default as redundant", () => {
+    expect(apply("rankingWindow=12", SHARPE_MOMENTUM)).toEqual({
+      screen: SHARPE_MOMENTUM,
+      isChanged: false,
+      redundantParams: ["rankingWindow"],
+    });
+  });
+
+  it.each(["", "3", "6.0", "1y"])("rejects %j", (value) => {
+    expect(apply(`rankingWindow=${value}`, SHARPE_MOMENTUM)).toBeUndefined();
+  });
+
+  it("is ignored by a Screen that doesn't offer it", () => {
+    const params = new URLSearchParams("rankingWindow=6");
+
+    expect(applyLimitParams(MODERATE_BETA_MOMENTUM, params)).toEqual({
+      screen: MODERATE_BETA_MOMENTUM,
+      isChanged: false,
+      redundantParams: [],
+    });
+    expect(changedFilterParams(MODERATE_BETA_MOMENTUM, params).toString()).toBe("");
+  });
+
+  it("carries over to links about the same Screen", () => {
+    const params = new URLSearchParams("rankingWindow=6&show=50&maxBeta=1");
+
+    expect(changedFilterParams(LOW_VOLATILITY, params).toString()).toBe("rankingWindow=6&maxBeta=1");
+  });
+
+  it("names only the filters that cover it", () => {
+    const covering = (query: string, covers: string) =>
+      filtersOf(apply(query, LOW_VOLATILITY)!.screen).filter((f) => f.covers === covers).map((f) => f.label);
+
+    expect(covering("rankingWindow=6", "rankingWindow")).toEqual(["Sharpe Return 6m", "Beta 6m", "Volatility 6m (%)"]);
+    expect(covering("", "rankingWindow")).toEqual(["Sharpe Return 1y", "Beta 1y", "Volatility 1y (%)"]);
+    expect(covering("rankingWindow=6", "day")).toEqual(["Market Cap (₹ Cr)"]);
+    expect(covering("rankingWindow=6", "year")).toHaveLength(5);
   });
 });
 

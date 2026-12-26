@@ -118,6 +118,10 @@ _Avoid_: indicator, metric, signal
 The calendar period a Factor covers, ending on a Trading Day. "1 year" starts at the last Trading Day on or before the same date a year earlier. A Security only has a Factor for a window if it traded before the window began and on nearly every Trading Day within it.
 _Avoid_: period (alone), N bars
 
+**Ranking Window**:
+The Lookback Window, of 12, 9 or 6 months, that a Screen's Sharpe Return, Volatility and Beta cover, both to rank and to filter. A Screen has one at a time, and its other Factors keep their own windows. A Screen that ranks by Averaged Sharpe Return has none.
+_Avoid_: time period (except as the label on a page), ranking period, timeframe
+
 **Absolute Return**:
 The percentage change in a Security's Adjusted close over a Lookback Window. It counts price only, not dividends.
 _Avoid_: performance, total return

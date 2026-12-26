@@ -8,14 +8,18 @@ import {
   changedFilterParams,
   filtersOf,
   parseShownCount,
+  RANKING_WINDOW_PARAM,
   SCREEN_SHOWN_COUNTS,
   SCREENS,
+  shortWindowName,
   showsAveragedSharpe,
+  type Filter,
 } from "../screens";
 import type { Route } from "./+types/screen";
 import styles from "./screen.module.css";
 import tableStyles from "./table.module.css";
 import { MaFilterOptions } from "../MaFilterOptions";
+import { RankingWindowOptions } from "../RankingWindowOptions";
 
 export async function loader({ params, request }: Route.LoaderArgs) {
   const screen = SCREENS.find((s) => s.slug === params.slug);
@@ -41,6 +45,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   const filters = filtersOf(adjusted.screen);
   const filterParams = changedFilterParams(adjusted.screen, searchParams);
   searchParams.delete(ABOVE_MA_PARAM);
+  searchParams.delete(RANKING_WINDOW_PARAM);
   for (const { min, max } of filters) {
     searchParams.delete(min.param);
     searchParams.delete(max.param);
@@ -50,6 +55,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     name: screen.name,
     backtestPath: `${path}/backtest?${filterParams}`,
     aboveMa: adjusted.screen.aboveMa ?? "",
+    rankingWindow: adjusted.screen.rankingWindow ?? null,
     filters,
     resetTo: adjusted.isChanged ? `${path}?${searchParams}` : null,
     showsAveragedColumn: showsAveragedSharpe(screen),
@@ -68,10 +74,19 @@ export function meta({ loaderData }: Route.MetaArgs) {
 
 export default function ScreenPage({ loaderData }: Route.ComponentProps) {
   const { name, showsAveragedColumn, tradingDays, tradeDate, shownCount, passingCount, securities } = loaderData;
-  const { symbolsMissingValue, filters, aboveMa, resetTo, backtestPath } = loaderData;
+  const { symbolsMissingValue, filters, aboveMa, rankingWindow, resetTo, backtestPath } = loaderData;
+  const windowName = shortWindowName(rankingWindow ?? 12);
   const limitedCount =
     filters.filter((f) => f.min.value !== undefined || f.max.value !== undefined).length + (aboveMa === "" ? 0 : 1);
   const reset = resetTo !== null && <Link to={resetTo}>Reset to the fixed Screen</Link>;
+  const closeAbove = (
+    <fieldset>
+      <legend>Close above</legend>
+      <select key={aboveMa} name={ABOVE_MA_PARAM} aria-label="Close above" defaultValue={aboveMa}>
+        <MaFilterOptions />
+      </select>
+    </fieldset>
+  );
 
   return (
     <main className="page wide">
@@ -100,30 +115,39 @@ export default function ScreenPage({ loaderData }: Route.ComponentProps) {
             }}
           >
             <details className={styles.filters}>
-              <summary>Filters ({limitedCount})</summary>
-              <fieldset>
-                <legend>Close above</legend>
-                <select key={aboveMa} name={ABOVE_MA_PARAM} aria-label="Close above" defaultValue={aboveMa}>
-                  <MaFilterOptions />
-                </select>
-              </fieldset>
-              {filters.map(({ key, label, min, max }) => (
-                <fieldset key={key}>
-                  <legend>{label}</legend>
-                  {[min, max].map(({ param, value }, i) => (
-                    <input
-                      // Keyed so that a reset or back navigation replaces what was typed.
-                      key={`${param}:${value}`}
-                      type="number"
-                      step="any"
-                      name={param}
-                      aria-label={`${i === 0 ? "Min" : "Max"} ${label}`}
-                      placeholder={i === 0 ? "Min" : "Max"}
-                      defaultValue={value}
-                    />
-                  ))}
-                </fieldset>
-              ))}
+              <summary>
+                Filters ({limitedCount}){rankingWindow !== null && ` · ${rankingWindow} months`}
+              </summary>
+              {rankingWindow === null ? (
+                <>
+                  {closeAbove}
+                  <LimitFields filters={filters} />
+                </>
+              ) : (
+                <>
+                  <section>
+                    <h2>Time period</h2>
+                    <select
+                      key={rankingWindow}
+                      name={RANKING_WINDOW_PARAM}
+                      aria-label="Time period"
+                      defaultValue={rankingWindow}
+                    >
+                      <RankingWindowOptions />
+                    </select>
+                    <LimitFields filters={filters.filter((f) => f.covers === "rankingWindow")} />
+                  </section>
+                  <section>
+                    <h2>Always 1 year</h2>
+                    <LimitFields filters={filters.filter((f) => f.covers === "year")} />
+                  </section>
+                  <section>
+                    <h2>On the day</h2>
+                    <LimitFields filters={filters.filter((f) => f.covers === "day")} />
+                    {closeAbove}
+                  </section>
+                </>
+              )}
               <div className={styles.actions}>
                 <button type="submit">Apply</button>
                 {reset}
@@ -164,7 +188,7 @@ export default function ScreenPage({ loaderData }: Route.ComponentProps) {
             <div className={styles.results}>
               {resetTo !== null && (
                 <p>
-                  Filters differ from {name}’s own. {reset}
+                  Settings differ from {name}’s own. {reset}
                 </p>
               )}
               {symbolsMissingValue.length > 0 && (
@@ -181,9 +205,9 @@ export default function ScreenPage({ loaderData }: Route.ComponentProps) {
                       <th className={tableStyles.num}>Market Cap</th>
                       <th className={tableStyles.num}>Absolute Return 1y</th>
                       {showsAveragedColumn && <th className={tableStyles.num}>Averaged Sharpe Return</th>}
-                      <th className={tableStyles.num}>Sharpe Return 1y</th>
-                      <th className={tableStyles.num}>Beta</th>
-                      <th className={tableStyles.num}>Volatility 1y</th>
+                      <th className={tableStyles.num}>Sharpe Return {windowName}</th>
+                      <th className={tableStyles.num}>Beta{rankingWindow !== null && ` ${windowName}`}</th>
+                      <th className={tableStyles.num}>Volatility {windowName}</th>
                       <th className={tableStyles.num}>Positive Days 1y</th>
                       <th className={tableStyles.num}>Circuit Hits 1y</th>
                       <th className={tableStyles.num}>Median Turnover 1y</th>
@@ -235,4 +259,24 @@ export default function ScreenPage({ loaderData }: Route.ComponentProps) {
       )}
     </main>
   );
+}
+
+function LimitFields({ filters }: { filters: Filter[] }) {
+  return filters.map(({ key, label, min, max }) => (
+    <fieldset key={key}>
+      <legend>{label}</legend>
+      {[min, max].map(({ param, value }, i) => (
+        <input
+          // Keyed so that a reset or back navigation replaces what was typed.
+          key={`${param}:${value}`}
+          type="number"
+          step="any"
+          name={param}
+          aria-label={`${i === 0 ? "Min" : "Max"} ${label}`}
+          placeholder={i === 0 ? "Min" : "Max"}
+          defaultValue={value}
+        />
+      ))}
+    </fieldset>
+  ));
 }

@@ -17,7 +17,17 @@ import {
 } from "../format";
 import { MarketChart, type MarketSeries } from "../MarketChart";
 import { MaFilterOptions } from "../MaFilterOptions";
-import { ABOVE_MA_PARAM, applyLimitParams, changedFilterParams, filtersOf, hasMarketCapLimit, SCREENS, type Filter } from "../screens";
+import { RankingWindowOptions } from "../RankingWindowOptions";
+import {
+  ABOVE_MA_PARAM,
+  applyLimitParams,
+  changedFilterParams,
+  filtersOf,
+  hasMarketCapLimit,
+  RANKING_WINDOW_PARAM,
+  SCREENS,
+  type Filter,
+} from "../screens";
 import type { Route } from "./+types/backtest";
 import styles from "./backtest.module.css";
 import measureStyles from "./market-health.module.css";
@@ -40,21 +50,27 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   const screenPath = `/screens/${screen.slug}`;
   const settingParams = new URLSearchParams(searchParams);
   for (const param of filterParams.keys()) settingParams.delete(param);
-  const exits = parseExitLimits(screen, searchParams);
+  const exits = parseExitLimits(adjusted.screen, searchParams);
   const page = {
     name: screen.name,
     screenPath: `${screenPath}?${filterParams}`,
     resetPath: `${screenPath}/backtest?${settingParams}`,
     isChanged: adjusted.isChanged,
     aboveMa: adjusted.screen.aboveMa ?? "",
+    rankingWindow: adjusted.screen.rankingWindow ?? null,
     entryFilters: filtersOf(adjusted.screen),
     exits,
-    limitParams: [...filterParams].filter(([param]) => param !== ABOVE_MA_PARAM),
-    changedFilters: [
+    limitParams: [...filterParams].filter(
+      ([param]) => param !== ABOVE_MA_PARAM && param !== RANKING_WINDOW_PARAM,
+    ),
+    changedSettings: [
+      ...(adjusted.screen.rankingWindow === screen.rankingWindow
+        ? []
+        : [`time period ${adjusted.screen.rankingWindow} months`]),
       ...(adjusted.screen.aboveMa === screen.aboveMa
         ? []
         : [adjusted.screen.aboveMa ? `close above MA ${adjusted.screen.aboveMa}` : "moving average filter removed"]),
-      ...filtersOf(screen).flatMap(({ label, min, max }) =>
+      ...filtersOf(adjusted.screen).flatMap(({ label, min, max }) =>
         [min, max].flatMap(({ param }, i) => {
           const value = filterParams.get(param);
           return value === null ? [] : [`${label} ${i === 0 ? "min" : "max"} ${value === "" ? "removed" : value}`];
@@ -87,9 +103,9 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export default function BacktestPage({ loaderData }: Route.ComponentProps) {
-  const { name, screenPath, resetPath, isChanged, aboveMa, limitParams, changedFilters, parsed, backtest } =
+  const { name, screenPath, resetPath, isChanged, aboveMa, limitParams, changedSettings, parsed, backtest } =
     loaderData;
-  const { entryFilters, exits } = loaderData;
+  const { rankingWindow, entryFilters, exits } = loaderData;
   const errors = [...(parsed?.errors ?? []), ...exits.errors];
 
   return (
@@ -106,12 +122,16 @@ export default function BacktestPage({ loaderData }: Route.ComponentProps) {
         <>
           {isChanged && (
             <p>
-              Filters differ from {name}’s own: {changedFilters.join(", ")}.{" "}
+              Settings differ from {name}’s own: {changedSettings.join(", ")}.{" "}
               <Link to={resetPath}>Reset to the fixed Screen</Link>
             </p>
           )}
           {/* Keyed so that back and forward navigation resets what was typed. */}
-          <Form key={JSON.stringify([parsed.entered, exits.entered, aboveMa])} method="get" className={styles.settings}>
+          <Form
+            key={JSON.stringify([parsed.entered, exits.entered, aboveMa, rankingWindow])}
+            method="get"
+            className={styles.settings}
+          >
             {limitParams.map(([param, value]) => (
               <input key={param} type="hidden" name={param} value={value} />
             ))}
@@ -139,6 +159,14 @@ export default function BacktestPage({ loaderData }: Route.ComponentProps) {
               Seed (₹)
               <input className={styles.seed} type="number" step="any" name="seed" defaultValue={parsed.entered.seed} />
             </label>
+            {rankingWindow !== null && (
+              <label>
+                Time period
+                <select name={RANKING_WINDOW_PARAM} defaultValue={rankingWindow}>
+                  <RankingWindowOptions />
+                </select>
+              </label>
+            )}
             <label>
               Close above
               <select name={ABOVE_MA_PARAM} defaultValue={aboveMa}>

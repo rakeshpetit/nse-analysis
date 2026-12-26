@@ -17,6 +17,22 @@ const FILTER_LABELS = {
 
 export type FilteredValue = keyof typeof FILTER_LABELS;
 
+/** In months, the default first. */
+export const RANKING_WINDOWS = [12, 9, 6] as const;
+
+export type RankingWindow = (typeof RANKING_WINDOWS)[number];
+
+export const RANKING_WINDOW_PARAM = "rankingWindow";
+
+export const shortWindowName = (window: RankingWindow) => (window === 12 ? "1y" : `${window}m`);
+
+/** The filters that cover a Screen's Ranking Window, where it has one. */
+const RANKING_WINDOW_LABELS: Partial<Record<FilteredValue, (windowName: string) => string>> = {
+  sharpeReturn: (windowName) => `Sharpe Return ${windowName}`,
+  beta: (windowName) => `Beta ${windowName}`,
+  volatility: (windowName) => `Volatility ${windowName} (%)`,
+};
+
 /** A limit's URL parameter (ADR 0006), e.g. `maxBeta`. */
 export type LimitParam = `${"min" | "max"}${Capitalize<FilteredValue>}`;
 
@@ -27,7 +43,7 @@ export type MaFilterDays = (typeof MA_FILTER_DAYS)[number];
 
 export const ABOVE_MA_PARAM = "aboveMa";
 
-export type ScreenParam = LimitParam | typeof ABOVE_MA_PARAM;
+export type ScreenParam = LimitParam | typeof ABOVE_MA_PARAM | typeof RANKING_WINDOW_PARAM;
 
 export interface Screen {
   slug: string;
@@ -37,6 +53,8 @@ export interface Screen {
   /** Inclusive, in the units of the filter labels. */
   limits: Partial<Record<LimitParam, number>>;
   rankBy: RankingFactor;
+  /** Absent when `rankBy` spans several windows, so the page offers no choice. */
+  rankingWindow?: RankingWindow;
   direction: "highestFirst" | "lowestFirst";
 }
 
@@ -50,6 +68,7 @@ export const SHARPE_MOMENTUM: Screen = {
   aboveMa: 200,
   limits: { minMedianTurnoverCr: 1, minAbsoluteReturn: 6.5, maxBelow52wHigh: 25 },
   rankBy: "sharpeReturn",
+  rankingWindow: 12,
   direction: "highestFirst",
 };
 
@@ -59,6 +78,7 @@ export const AVERAGED_SHARPE_MOMENTUM: Screen = {
   name: "Averaged Sharpe Momentum",
   limits: { ...SHARPE_MOMENTUM.limits, maxCircuitHits: 20 },
   rankBy: "averagedSharpeReturn",
+  rankingWindow: undefined,
 };
 
 export const LOW_VOLATILITY: Screen = {
@@ -67,6 +87,7 @@ export const LOW_VOLATILITY: Screen = {
   series: ["EQ", "BE"],
   limits: { minMedianTurnoverCr: 1 },
   rankBy: "volatility",
+  rankingWindow: 12,
   direction: "lowestFirst",
 };
 
@@ -77,6 +98,7 @@ export const LOW_BETA: Screen = {
   aboveMa: 200,
   limits: { minMedianTurnoverCr: 1 },
   rankBy: "beta",
+  rankingWindow: 12,
   direction: "lowestFirst",
 };
 
@@ -113,6 +135,8 @@ export interface Limit {
 export interface Filter {
   key: FilteredValue;
   label: string;
+  /** What the value covers. */
+  covers: "rankingWindow" | "year" | "day";
   min: Limit;
   max: Limit;
 }
@@ -131,7 +155,14 @@ export function filtersOf(screen: Screen): Filter[] {
       const param = `${bound}${key[0]!.toUpperCase()}${key.slice(1)}` as LimitParam;
       return { param, value: screen.limits[param] };
     };
-    return { key, label: FILTER_LABELS[key], min: limit("min"), max: limit("max") };
+    const windowLabel = screen.rankingWindow && RANKING_WINDOW_LABELS[key]?.(shortWindowName(screen.rankingWindow));
+    return {
+      key,
+      label: windowLabel ?? FILTER_LABELS[key],
+      covers: windowLabel ? "rankingWindow" : key === "marketCapCr" ? "day" : "year",
+      min: limit("min"),
+      max: limit("max"),
+    };
   });
 }
 
@@ -188,14 +219,24 @@ export interface AdjustedScreen {
 }
 
 /**
- * A Screen with the filters in the URL, where an empty one removes the Screen's own; undefined
- * when one of them isn't a value it can take.
+ * A Screen with the filters and Ranking Window in the URL, where an empty filter removes the Screen's
+ * own; undefined when one of them isn't a value it can take.
  */
 export function applyLimitParams(screen: Screen, searchParams: URLSearchParams): AdjustedScreen | undefined {
   const limits = { ...screen.limits };
   const redundantParams: ScreenParam[] = [];
   let isChanged = false;
-  let { aboveMa } = screen;
+  let { aboveMa, rankingWindow } = screen;
+  const windowText = searchParams.get(RANKING_WINDOW_PARAM);
+  if (rankingWindow !== undefined && windowText !== null) {
+    const chosen = RANKING_WINDOWS.find((months) => String(months) === windowText);
+    if (chosen === undefined) return undefined;
+    if (chosen === rankingWindow) redundantParams.push(RANKING_WINDOW_PARAM);
+    else {
+      rankingWindow = chosen;
+      isChanged = true;
+    }
+  }
   const maText = searchParams.get(ABOVE_MA_PARAM);
   if (maText !== null) {
     const days = MA_FILTER_DAYS.find((d) => String(d) === maText);
@@ -222,12 +263,16 @@ export function applyLimitParams(screen: Screen, searchParams: URLSearchParams):
     else limits[param] = value;
     isChanged = true;
   }
-  return { screen: { ...screen, aboveMa, limits }, isChanged, redundantParams };
+  return { screen: { ...screen, aboveMa, rankingWindow, limits }, isChanged, redundantParams };
 }
 
-/** Only the filters among a page's parameters, for a link to another page about the same Screen. */
+/** Only the filters and Ranking Window among a page's parameters, for a link to another page about the same Screen. */
 export function changedFilterParams(screen: Screen, searchParams: URLSearchParams): URLSearchParams {
-  const params = [ABOVE_MA_PARAM, ...filtersOf(screen).flatMap(({ min, max }) => [min.param, max.param])];
+  const params = [
+    ...(screen.rankingWindow === undefined ? [] : [RANKING_WINDOW_PARAM]),
+    ABOVE_MA_PARAM,
+    ...filtersOf(screen).flatMap(({ min, max }) => [min.param, max.param]),
+  ];
   return new URLSearchParams(
     params.flatMap((param) => {
       const value = searchParams.get(param);

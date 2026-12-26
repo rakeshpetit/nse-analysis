@@ -22,8 +22,8 @@ describe("parseExitLimits", () => {
 
   it.each([
     ["exitAboveMa=20", "50, 100 or 200 days"],
-    ["exitMaxBeta=high", "Exit Limit on Beta must be a number"],
-    ["exitMinBeta=2&exitMaxBeta=1", "Beta has a min above its max"],
+    ["exitMaxBeta=high", "Exit Limit on Beta 1y must be a number"],
+    ["exitMinBeta=2&exitMaxBeta=1", "Beta 1y has a min above its max"],
   ])("explains what is wrong with %s", (query, message) => {
     expect(parse(query).errors).toEqual([expect.stringContaining(message)]);
   });

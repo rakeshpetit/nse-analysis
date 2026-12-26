@@ -128,9 +128,15 @@ export interface SeedFactor {
   inUniverse?: boolean;
   absoluteReturn?: number | null;
   volatility?: number | null;
+  volatility9m?: number | null;
+  volatility6m?: number | null;
   positiveDays?: number | null;
   sharpeReturn?: number | null;
+  sharpeReturn9m?: number | null;
+  sharpeReturn6m?: number | null;
   beta?: number | null;
+  beta9m?: number | null;
+  beta6m?: number | null;
   ma20?: number | null;
   ma50?: number | null;
   ma100?: number | null;
@@ -149,9 +155,15 @@ export async function seedFactor(db: pg.Pool, factor: SeedFactor): Promise<void>
     inUniverse: true,
     absoluteReturn: 20,
     volatility: 10,
+    volatility9m: 10,
+    volatility6m: 10,
     positiveDays: 55,
     sharpeReturn: 2,
+    sharpeReturn9m: 2,
+    sharpeReturn6m: 2,
     beta: 1,
+    beta9m: 1,
+    beta6m: 1,
     ma20: 90,
     ma50: 90,
     ma100: 90,
@@ -165,10 +177,13 @@ export async function seedFactor(db: pg.Pool, factor: SeedFactor): Promise<void>
   await db.query(
     `INSERT INTO adjusted.screen_factor (security_id, symbol, trade_date, series, close, in_universe,
        absolute_return_1y, volatility_1y, sharpe_return_1y, beta_1y, ma_200, high_52w, median_turnover_1y,
-       averaged_sharpe_return, circuit_hits_1y, ma_20, ma_50, ma_100, positive_days_1y)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+       averaged_sharpe_return, circuit_hits_1y, ma_20, ma_50, ma_100, positive_days_1y,
+       sharpe_return_9m, sharpe_return_6m, volatility_9m, volatility_6m, beta_9m, beta_6m)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19,
+       $20, $21, $22, $23, $24, $25)`,
     [f.id, f.symbol, f.date, f.series, f.close, f.inUniverse, f.absoluteReturn, f.volatility,
      f.sharpeReturn, f.beta, f.ma200, f.high52w, f.medianTurnover,
-     f.averagedSharpeReturn, f.circuitHits, f.ma20, f.ma50, f.ma100, f.positiveDays],
+     f.averagedSharpeReturn, f.circuitHits, f.ma20, f.ma50, f.ma100, f.positiveDays,
+     f.sharpeReturn9m, f.sharpeReturn6m, f.volatility9m, f.volatility6m, f.beta9m, f.beta6m],
   );
 }

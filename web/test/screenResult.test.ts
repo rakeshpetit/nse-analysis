@@ -373,3 +373,39 @@ it("names a Security with no value for a limit that was added", async () => {
 
   expect(result).toMatchObject({ securities: [{ symbol: "KNOWN" }], symbolsMissingValue: ["UNKNOWN"] });
 });
+
+describe.each([9, 6] as const)("over a Ranking Window of %d months", (months) => {
+  const over = (screen: Screen, limits = screen.limits): Screen => ({ ...screen, rankingWindow: months, limits });
+  /** One Factor's value over this window, with the other windows saying the opposite. */
+  const inWindow = (factor: "sharpeReturn" | "volatility" | "beta", value: number) => ({
+    [factor]: 10 - value,
+    [`${factor}9m`]: 10 - value,
+    [`${factor}6m`]: 10 - value,
+    [`${factor}${months}m`]: value,
+  });
+
+  it.each([
+    [SHARPE_MOMENTUM, "sharpeReturn", ["HIGH", "LOW"], { minSharpeReturn: 5 }, ["HIGH"]],
+    [LOW_VOLATILITY, "volatility", ["LOW", "HIGH"], { maxVolatility: 5 }, ["LOW"]],
+    [LOW_BETA, "beta", ["LOW", "HIGH"], { maxBeta: 5 }, ["LOW"]],
+  ] as const)("ranks, filters and shows $slug by that window", async (screen, factor, ranked, limits, passed) => {
+    await seed({ id: "LOW", ...inWindow(factor, 1) });
+    await seed({ id: "HIGH", ...inWindow(factor, 9) });
+
+    const { securities } = (await screenResult(db, over(screen)))!;
+    expect(securities.map((s) => s.symbol)).toEqual(ranked);
+    expect(securities.find((s) => s.symbol === "HIGH")![factor]).toBe(9);
+    expect(await passing(over(screen, { ...screen.limits, ...limits }))).toEqual(passed);
+  });
+
+  it("neither ranks nor names a Security without 1y Factors, whatever the filters", async () => {
+    await seed({ id: "KNOWN" });
+    const noYear = { absoluteReturn: null, sharpeReturn: null, volatility: null, beta: null, medianTurnover: null };
+    await seed({ id: "NEWLY_LISTED", ...noYear });
+
+    for (const screen of [over(LOW_VOLATILITY), over(LOW_VOLATILITY, {}), over(SHARPE_MOMENTUM), over(LOW_BETA)]) {
+      const result = (await screenResult(db, screen))!;
+      expect(result).toMatchObject({ securities: [{ symbol: "KNOWN" }], symbolsMissingValue: [] });
+    }
+  });
+});
