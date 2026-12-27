@@ -172,6 +172,14 @@ _Avoid_: breadth (alone), market sentiment, regime
 A simulation of trading one Screen between any two past dates with a starting sum of money, showing what would have been held, bought and sold. It buys its first Holdings on the start date and changes them through Rebalances. It leaves out trading costs and taxes.
 _Avoid_: strategy, simulation (alone), paper trading
 
+**Strategy**:
+A complete rule for running a portfolio: a Screen, the number of Holdings to aim for, what sells them, and when to hold cash instead. A Backtest tests a Strategy over one period.
+_Avoid_: Screen (that only picks and ranks Securities), Backtest (that is one test of it), model portfolio
+
+**Drawdown**:
+How far a portfolio's or index's value is below its highest value so far, as a percentage of that high. The largest one in a period is its worst Drawdown.
+_Avoid_: worst fall, loss (which is measured from the money put in), Distance from 52-week High (that is one Security's)
+
 **Holding**:
 A Security a Backtest owns on a given day, with its quantity and buy price.
 _Avoid_: position, pick, constituent

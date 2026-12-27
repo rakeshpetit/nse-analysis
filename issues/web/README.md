@@ -28,3 +28,4 @@ Issues for the front-end in `web/`. Conventions are in [../README.md](../README.
 | 0052 | [Mark a Backtest's buys and sells on the company chart](0052-backtest-trade-markers.md) | AFK  | 0051       |
 | 0053 | [Choose what sells a Holding in a Backtest](0053-optional-exit-rules.md) | AFK  | –          |
 | 0055 | [Choose the time period a Screen ranks by](0055-choose-the-ranking-window.md) | AFK  | 0054       |
+| 0056 | [Find a Strategy that works outside a bull market](0056-strategy-with-a-risk-dial.md) | HITL | –          |

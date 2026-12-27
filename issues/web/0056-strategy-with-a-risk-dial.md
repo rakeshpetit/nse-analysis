@@ -1,0 +1,84 @@
+---
+status: in-progress
+type: HITL
+blocked_by: []
+---
+
+# Find a Strategy that works outside a bull market, with a risk dial
+
+## What to build
+
+A one-off study, not a feature. Sharpe Based Momentum backtests very well. Is that luck with a bull market, and can its Drawdown be brought near the Nifty 50's?
+
+Decided with the user on 27 Dec 2026:
+
+- Risk is the worst Drawdown. The limit is the Nifty 50's over the same dates plus 5 points.
+- The Strategy is all equity. A fixed cash share is out, but a market rule that moves to cash is allowed.
+- One round of trades a month, 15 to 30 stocks, ₹20 lakh. Costs and taxes are left out for now.
+- Settings are chosen on January 2021 to September 2024, and judged by each filter's average effect over many combinations. The finalists then run once on October 2024 onwards, with no re-tuning if they fail.
+
+## Result
+
+Run on 27 Dec 2026, data to 24 Dec 2026.
+
+**The stock picking held up after the bull market. The Drawdown limit was not met.** A cap on Volatility 1y works as a risk dial, but a weaker one than the first period suggested.
+
+### Finalists
+
+Fixed before October 2024 onwards was looked at: Sharpe Based Momentum's own filters, ranked by Sharpe Return 1y, 25 stocks, Exit Rank 50, and a max Volatility 1y both to buy and as an Exit Limit. Returns are per year, and DD is the worst Drawdown.
+
+| | Jan 2021 to Sep 2024 | DD | Oct 2024 onwards | DD | Whole period | DD | 12-month runs at a loss |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Today's default (20 stocks, no cap) | 53.5% | 36.9% | 30.1% | 28.8% | 46.9% | 36.9% | 20% |
+| High risk: cap 60% | 63.3% | 26.3% | 26.3% | 30.3% | 47.5% | 31.2% | 17% |
+| Medium: cap 45% | 44.3% | 21.8% | 14.2% | 26.3% | 32.0% | 29.0% | 8% |
+| Low: cap 40% | 41.7% | 17.7% | 8.4% | 26.4% | 28.9% | 25.7% | 10% |
+| Nifty 50 | 17.8% | 17.2% | -0.9% | 15.6% | 10.4% | 17.2% | |
+
+- Low and medium passed the limit in the first period (22.2%) and failed it in the second (20.6%).
+- The 12-month runs start in each month from January 2021 to December 2025.
+- Trading on the 6th, 11th or 16th Trading Day of the month instead of the 1st gives similar results.
+- To repeat one: `/screens/sharpe-momentum/backtest?maxVolatility=40&exitMaxVolatility=40&stocks=25`.
+
+### Is it luck?
+
+3,000 random combinations of the ranking, filters, number of stocks, Exit Rank and market rule, run on both periods:
+
+- After October 2024, 99.8% of the 977 without a market rule made money and all beat the average liquid stock, which lost 11%.
+- Fine-tuning did not carry over. Among those 977, return divided by Drawdown in one period says almost nothing about the other (rank correlation 0.08). For return alone it is 0.57, and for Drawdown 0.65.
+
+### What reduced the Drawdown
+
+- **The Volatility cap**, in both periods. Without a market rule, the average Drawdown after October 2024 went from 30% with no cap to 23% at 35%, and the return from 22% to 9% a year.
+- **Beta, Circuit Hits, moving average and Distance from 52-week High** barely mattered.
+
+### What didn't work
+
+- **Selling everything while the Nifty 50 is below its 200-day average**, checked weekly. It kept the Drawdown down (17.8% after October 2024 with the 40% cap) but lost 10% there, where the same Strategy without it made 20%. It switched often in 2025 and spent about half the period in cash.
+- **Only stopping purchases** below that average: a lower return, and no lower Drawdown after October 2024 (26.8% against 26.3% at the 45% cap).
+- **A market rule based on how many Securities are above their 200-day average**: unreliable in a rough first check, and not taken further.
+
+### Why the limit was missed
+
+The Nifty 50 is 50 large companies, and these Screens pick from every liquid one. On month-end values the average liquid stock fell 29% after October 2024 and the Nifty 50 fell 15%.
+
+### Limits
+
+- Six years, one large fall in smaller companies, and no Backtest through the 2020 crash.
+- October 2024 onwards has now been used, so it can't be a clean test of another idea.
+- No costs, taxes, dividends or interest on cash. The capped versions trade more: 783 trades at 40%, against 488 today.
+- The market rule isn't in the app. It ran in a scratch copy of the engine, which matched the app exactly without it.
+
+### Recommendation (the agent's, not a decision)
+
+Use the cap as the dial, at 40% if Drawdown matters most, and expect falls of 25 to 30%, not the Nifty 50's. No market rule.
+
+## Acceptance criteria
+
+- [x] The finalists are fixed before October 2024 onwards is used
+- [x] Results, limits and what didn't work are recorded here
+- [ ] The user has chosen a risk level, or none
+
+## Blocked by
+
+None
