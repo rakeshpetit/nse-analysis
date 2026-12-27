@@ -69,9 +69,34 @@ The Nifty 50 is 50 large companies, and these Screens pick from every liquid one
 - No costs, taxes, dividends or interest on cash. The capped versions trade more: 783 trades at 40%, against 488 today.
 - The market rule isn't in the app. It ran in a scratch copy of the engine, which matched the app exactly without it.
 
+### Fewer trades
+
+Asked for after the finalists ran, so both periods had been seen by then. 648 runs varied the cap (40, 45, 60%), the number of stocks (15, 20, 25), the Exit Rank (50, 75, 100, none), whether breaking the cap sells (at the cap, 10 points above it, never), and a Rebalance every 1, 2 or 3 months. A trade is one buy or one sell.
+
+| Change | Trades | Return per year | Drawdown |
+| --- | --- | --- | --- |
+| Use the cap only to buy, not as an Exit Limit | 315 to 255 | 29.6% to 30.2% | 27.0% to 27.8% |
+| Exit Rank 50 to 75 | 420 to 352 | 35.1% to 34.8% | 28.3% to 27.8% |
+| Exit Rank 50 to 100 | 420 to 311 | 35.1% to 33.1% | 28.3% to 28.2% |
+| 25 stocks to 15 | 355 to 199 | 28.4% to 30.8% | 27.5% to 28.1% |
+| Rebalance every 3 months, not 1 | 317 to 260 | 30.9% to 28.4% | 27.7% to 27.6% |
+| No Exit Rank, not 50 | 420 to 25 | 35.1% to 14.3% | 28.3% to 25.9% |
+
+These are averages over all the other settings, for the whole period. The rows that don't change the Exit Rank include the runs without one, which lowers them.
+
+Monthly, 20 stocks, Exit Rank 75, and the cap only used to buy:
+
+| Cap | Trades | Whole period | DD | Jan 2021 to Sep 2024 | DD | Oct 2024 onwards | DD |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 40% | 330 | 34.2% | 25.6% | 35.8% | 22.9% | 24.6% | 23.8% |
+| 45% | 334 | 42.1% | 26.1% | 44.0% | 21.3% | 31.9% | 26.9% |
+| 60% | 400 | 42.9% | 30.0% | 52.7% | 26.0% | 28.4% | 30.3% |
+
+At 45%, the first period matches the finalist with 25 stocks and 793 trades (44.3%, 21.8%), and the second is better. At 40% the first period is worse than its finalist (41.7%, 17.7%), so that gain rests on the second period alone.
+
 ### Recommendation (the agent's, not a decision)
 
-Use the cap as the dial, at 40% if Drawdown matters most, and expect falls of 25 to 30%, not the Nifty 50's. No market rule.
+Cap 45% to buy only, 20 stocks, Exit Rank 75, monthly, and no market rule: `/screens/sharpe-momentum/backtest?maxVolatility=45&stocks=20&exitRank=75`. Expect falls of 25 to 30%. It still misses the Drawdown limit after October 2024, and was chosen with both periods in view.
 
 ## Acceptance criteria
 
