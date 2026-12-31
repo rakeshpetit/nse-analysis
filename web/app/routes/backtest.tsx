@@ -159,6 +159,17 @@ export default function BacktestPage({ loaderData }: Route.ComponentProps) {
               Seed (₹)
               <input className={styles.seed} type="number" step="any" name="seed" defaultValue={parsed.entered.seed} />
             </label>
+            <label title="At each Rebalance, a Holding above this share of the Backtest’s value is sold down to it. Empty never trims.">
+              Trim Limit (%)
+              <input
+                className={styles.count}
+                type="number"
+                step="any"
+                name="trimLimit"
+                placeholder="None"
+                defaultValue={parsed.entered.trimLimit}
+              />
+            </label>
             {rankingWindow !== null && (
               <label>
                 Time period
@@ -304,6 +315,11 @@ function Result({ backtest }: { backtest: Backtest }) {
           <Change pct={backtest.benchmarkReturnPct} />
         </Measure>
         <Measure label="Worst fall">{formatPercent(backtest.worstFallPct)}</Measure>
+        <Measure label="Largest Holding">
+          {backtest.largestHolding === null
+            ? "–"
+            : `${backtest.largestHolding.symbol}, ${formatPercent(backtest.largestHolding.share)} on ${formatDay(backtest.largestHolding.day)}`}
+        </Measure>
         <Measure label="Trades">{backtest.tradeCount}</Measure>
         <Measure label="Sales at a profit">
           {backtest.profitableSalesPct === null ? "–" : `${backtest.profitableSalesPct.toFixed(0)}%`}
@@ -343,7 +359,7 @@ interface MonthProps {
 }
 
 function Month({ month, isFirst, chartSearch }: MonthProps) {
-  const { day, sold, bought, held, notes } = month;
+  const { day, sold, trimmed, bought, held, notes } = month;
   return (
     <details id={isFirst ? FIRST_PURCHASE_ID : undefined} className={styles.month} open={isFirst}>
       <summary>
@@ -359,7 +375,8 @@ function Month({ month, isFirst, chartSearch }: MonthProps) {
           NIFTY 50 <Change pct={month.benchmarkReturnPct} />
         </span>
         <span>
-          {sold.length} sold, {bought.length} bought
+          {sold.length} sold, {trimmed.length > 0 && `${trimmed.length} trimmed, `}
+          {bought.length} bought
         </span>
         <span>Cash {formatRupees(month.cash)}</span>
       </summary>
@@ -391,6 +408,28 @@ function Month({ month, isFirst, chartSearch }: MonthProps) {
                 : `${formatHeldQuantity(s.quantity)} (was ${formatHeldQuantity(s.boughtQuantity)})`,
               formatRupees(s.gain),
               <Change pct={s.gainPct} />,
+            ],
+          }))}
+        />
+      )}
+      {trimmed.length > 0 && (
+        <Table
+          title={`Trimmed (${trimmed.length})`}
+          headings={["Symbol", "Name", "Trimmed on", "Bought on"]}
+          numericHeadings={["Share before", "Share after", "Bought at", "Sold at", "Quantity", "Amount", "Gain", "Gain %"]}
+          rows={trimmed.map((t) => ({
+            symbol: t.symbol,
+            chartSearch: chartSearch(t.symbol, t.boughtOn),
+            cells: [t.name, formatDay(t.day), formatDay(t.boughtOn)],
+            numbers: [
+              formatPercent(t.shareBefore),
+              formatPercent(t.shareAfter),
+              formatPrice(t.boughtAt),
+              formatPrice(t.price),
+              formatHeldQuantity(t.quantity),
+              formatRupees(t.amount),
+              formatRupees(t.gain),
+              <Change pct={t.gainPct} />,
             ],
           }))}
         />
@@ -497,6 +536,12 @@ const SKIP_REASONS: Record<SkipReason, string> = {
   tooDear: "one share costs more than a place’s money",
 };
 
+const ABOVE_TRIM_LIMIT_REASONS: Record<Extract<BacktestNote, { kind: "aboveTrimLimit" }>["reason"], string> = {
+  locked: "locked at the lower price limit",
+  notTraded: "not traded that day",
+  lastShare: "one share alone is above it",
+};
+
 function describeNote(note: BacktestNote): string {
   switch (note.kind) {
     case "skipped": {
@@ -510,6 +555,8 @@ function describeNote(note: BacktestNote): string {
       return `${note.symbol} couldn’t be sold: ${note.reason === "locked" ? "locked at the lower price limit" : "not traded that day"}`;
     case "saleCancelled":
       return `${note.symbol} was waiting to be sold but no longer breaks an exit rule, so it is kept`;
+    case "aboveTrimLimit":
+      return `${note.symbol} couldn’t be brought back to the Trim Limit: ${ABOVE_TRIM_LIMIT_REASONS[note.reason]}`;
     case "quantityChanged":
       return `${note.symbol} quantity ×${formatHeldQuantity(note.factor)} for a Corporate Action, ${formatHeldQuantity(note.from)} → ${formatHeldQuantity(note.to)} shares`;
   }

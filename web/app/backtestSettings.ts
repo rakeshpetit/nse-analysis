@@ -1,8 +1,8 @@
 import type { BacktestSettings } from "./backtest";
 import { isCalendarDate } from "./dates";
-import { formatDay } from "./format";
+import { formatDay, formatPercent } from "./format";
 
-export const BACKTEST_PARAMS = ["start", "end", "stocks", "exitRank", "seed"] as const;
+export const BACKTEST_PARAMS = ["start", "end", "stocks", "exitRank", "trimLimit", "seed"] as const;
 export type BacktestParam = (typeof BACKTEST_PARAMS)[number];
 
 const DEFAULT_STOCK_COUNT = 20;
@@ -22,6 +22,7 @@ export interface ParsedBacktestSettings {
   redundantParams: BacktestParam[];
 }
 
+const parseDecimal = (text: string) => (/^\d+(\.\d+)?$/.test(text) ? Number(text) : NaN);
 const parseWhole = (text: string) => (/^\d+$/.test(text) ? Number(text) : undefined);
 
 /**
@@ -44,6 +45,7 @@ export function parseBacktestSettings(
     end: lastDay,
     stocks: String(DEFAULT_STOCK_COUNT),
     exitRank: String(DEFAULT_EXIT_RANK),
+    trimLimit: "",
     seed: String(DEFAULT_SEED),
   };
   const entered = { ...defaults };
@@ -88,12 +90,24 @@ export function parseBacktestSettings(
       `The Exit Rank must be higher than the number of stocks (${stockCount}). Otherwise a stock could be sold and be good enough to buy again at once.`,
     );
   }
-  const seed = /^\d+(\.\d+)?$/.test(entered.seed) ? Number(entered.seed) : NaN;
+  const trimLimit = entered.trimLimit === "" ? null : parseDecimal(entered.trimLimit);
+  if (trimLimit !== null) {
+    const equalShare = stockCountIsValid ? 100 / stockCount : 0;
+    if (equalShare === 100) errors.push("A Trim Limit needs at least 2 stocks.");
+    else if (!(trimLimit > equalShare && trimLimit < 100)) {
+      errors.push(
+        stockCountIsValid
+          ? `The Trim Limit must be above an equal share of the ${stockCount} stocks (${formatPercent(equalShare)}) and below 100%.`
+          : "The Trim Limit must be above zero and below 100%.",
+      );
+    }
+  }
+  const seed = parseDecimal(entered.seed);
   if (!(seed > 0 && Number.isFinite(seed))) errors.push("The seed must be an amount above zero.");
 
   const settings =
     errors.length === 0
-      ? { startDay: startDay!, endDay: endDay!, stockCount: stockCount!, exitRank: exitRank!, seed }
+      ? { startDay: startDay!, endDay: endDay!, stockCount: stockCount!, exitRank: exitRank!, trimLimit, seed }
       : undefined;
   return { entered, settings, errors, tradableDays: factorDays.filter((day) => day >= firstDay), redundantParams };
 }

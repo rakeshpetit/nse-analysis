@@ -86,14 +86,18 @@ function marketOf(scenario: Scenario): BacktestMarket {
 async function run(scenario: Scenario, settings: Partial<BacktestSettings> = {}) {
   const backtest = await runBacktest(
     marketOf(scenario),
-    { startDay: FEB1, endDay: APR2, stockCount: 2, exitRank: 3, seed: 2000, ...settings },
+    { startDay: FEB1, endDay: APR2, stockCount: 2, exitRank: 3, trimLimit: null, seed: 2000, ...settings },
     scenario.days ?? DAYS,
     new Map(Object.entries(scenario.benchmark ?? {})),
   );
   // What was paid out and taken in must explain every rupee of the cash shown.
-  let cash = settings.seed ?? 2000;
+  const seed = settings.seed ?? 2000;
+  let cash = seed;
+  let realised = 0;
+  const costLeft = new Map<string, number>();
   for (const month of backtest.months) {
     cash += month.sold.reduce((sum, s) => sum + s.price * s.quantity, 0);
+    cash += month.trimmed.reduce((sum, t) => sum + t.amount, 0);
     cash -= month.bought.reduce((sum, b) => sum + b.amount, 0);
     expect(month.cash).toBeCloseTo(cash, 6);
     expect(month.cash).toBeGreaterThanOrEqual(0);
@@ -101,6 +105,24 @@ async function run(scenario: Scenario, settings: Partial<BacktestSettings> = {})
     expect(month.value).toBe(backtest.values[backtest.days.indexOf(lastDay)]);
     if (lastDay === month.day) {
       expect(month.cash + month.held.reduce((sum, h) => sum + h.value, 0)).toBeCloseTo(month.value, 6);
+    }
+
+    // Every rupee gained or lost must be counted once, by a sale, a Trim or a Holding.
+    const gainOn = (rows: { day: string; gain: number }[], on: (day: string) => boolean) =>
+      rows.reduce((sum, r) => sum + (on(r.day) ? r.gain : 0), 0);
+    const closed = [...month.sold, ...month.trimmed];
+    const unrealised = month.held.reduce((sum, h) => sum + h.value - h.value / (1 + h.gainPct / 100), 0);
+    const gained = realised + gainOn(closed, (day) => day === month.day) + unrealised;
+    expect(gained).toBeCloseTo(backtest.values[backtest.days.indexOf(month.day)]! - seed, 6);
+    realised += gainOn(closed, () => true);
+
+    for (const b of month.bought) costLeft.set(`${b.symbol}:${b.day}`, b.amount);
+    for (const t of month.trimmed) {
+      const key = `${t.symbol}:${t.boughtOn}`;
+      costLeft.set(key, costLeft.get(key)! - (t.amount - t.gain));
+    }
+    for (const s of month.sold) {
+      expect(s.price * s.quantity - s.gain).toBeCloseTo(costLeft.get(`${s.symbol}:${s.boughtOn}`)!, 6);
     }
   }
   return backtest;
@@ -368,6 +390,182 @@ describe("runBacktest", () => {
       expect(symbolsOf(months[2]!.sold)).toEqual(["A"]);
       expect(months[3]!.bought).toMatchObject([{ symbol: "A", day: "2026-05-04", price: 80 }]);
     });
+  });
+
+  describe("trims a Holding", () => {
+    /** Four Holdings of 10 shares at 100, so 25% each, and nothing to replace them with. */
+    const ranks = { [D0]: ["A", "B", "C", "D"] };
+    const settings = { stockCount: 4, exitRank: 9, seed: 4000, trimLimit: 40 };
+
+    it("above the Trim Limit back to it or just under, and leaves one at it alone", async () => {
+      const marchWith = async (price: number) =>
+        (await run({ ranks, prices: { A: { [D0]: 100, [MAR1]: price } } }, settings)).months[1]!;
+
+      expect((await marchWith(199)).trimmed).toEqual([]);
+      expect((await marchWith(200)).trimmed).toEqual([]);
+      // 2100 of 5100, and the limit is 2040: 9 shares are 1890.
+      const { trimmed, held, cash } = await marchWith(210);
+      expect(trimmed).toMatchObject([
+        { symbol: "A", day: MAR1, boughtOn: FEB1, boughtAt: 100, price: 210, quantity: 1, amount: 210, gain: 110 },
+      ]);
+      expect(trimmed[0]!.shareBefore).toBeCloseTo(41.18, 2);
+      expect(trimmed[0]!.shareAfter).toBeCloseTo(37.06, 2);
+      expect(trimmed[0]!.gainPct).toBeCloseTo(110, 6);
+      expect(held[0]).toMatchObject({ symbol: "A", quantity: 9, value: 1890 });
+      expect(cash).toBe(210);
+    });
+
+    it("never without a Trim Limit", async () => {
+      const { months } = await run({ ranks, prices: { A: { [D0]: 100, [MAR1]: 900 } } }, { ...settings, trimLimit: null });
+      expect(months[1]).toMatchObject({ trimmed: [], cash: 0 });
+    });
+
+    it("along with others, all measured against the same value", async () => {
+      const { months } = await run(
+        { ranks, prices: { A: { [D0]: 100, [MAR1]: 400 }, B: { [D0]: 100, [MAR1]: 400 } } },
+        { ...settings, trimLimit: 30 },
+      );
+      // 30% of 10,000 is 3000, or 7.5 shares.
+      expect(months[1]!.trimmed).toMatchObject([{ symbol: "A", quantity: 3 }, { symbol: "B", quantity: 3 }]);
+      expect(months[1]!.cash).toBe(2400);
+    });
+
+    it("at each Rebalance it is above the limit, but not between them", async () => {
+      const { months, tradeCount, profitableSalesPct } = await run(
+        { ranks, prices: { A: { [D0]: 100, [FEB2]: 300, [APR1]: 900 } } },
+        settings,
+      );
+      // 6000 × 40% is 8 shares at 300, then 10,800 × 40% is 4.8 shares at 900.
+      expect(months.map((m) => m.trimmed.map((t) => [t.day, t.quantity, t.gain]))).toEqual([
+        [],
+        [[MAR1, 2, 400]],
+        [[APR1, 4, 3200]],
+      ]);
+      expect(months[2]!.held[0]!.gainPct).toBeCloseTo(800, 6);
+      expect(tradeCount).toBe(6);
+      expect(profitableSalesPct).toBeNull();
+    });
+
+    it("not when it is being sold, or waiting to be", async () => {
+      const scenario = { ranks: { ...ranks, [FEB2]: ["B", "C", "D"] }, prices: { A: { [D0]: 100, [MAR1]: 900 } } };
+      const sold = await run(scenario, settings);
+      expect(sold.months[1]).toMatchObject({ trimmed: [], sold: [{ symbol: "A", quantity: 10 }] });
+
+      const waiting = await run({ ...scenario, locked: { A: { [MAR1]: "below" } } }, settings);
+      expect(waiting.months[1]).toMatchObject({
+        trimmed: [],
+        sold: [{ symbol: "A", day: MAR2, quantity: 10 }],
+        notes: expect.arrayContaining([{ kind: "saleDelayed", day: MAR1, symbol: "A", reason: "locked" }]),
+      });
+    });
+
+    it("and puts the money into that Rebalance's purchases, each held to the limit", async () => {
+      const { months } = await run(
+        {
+          ranks: { ...ranks, [FEB2]: ["A", "B", "C", "E"] },
+          prices: { A: { [D0]: 100, [MAR1]: 700 }, E: { [D0]: 10 } },
+        },
+        settings,
+      );
+      // 40% of 10,000 is 5 shares of A. The 5000 of cash would all go to E.
+      expect(months[1]).toMatchObject({
+        sold: [{ symbol: "D" }],
+        trimmed: [{ symbol: "A", quantity: 5, amount: 3500 }],
+        bought: [{ symbol: "E", quantity: 400, amount: 4000 }],
+        cash: 500,
+      });
+    });
+
+    it("and holds the replacement of a delayed sale to the limit too", async () => {
+      const { months } = await run(
+        {
+          ranks: { ...ranks, [FEB2]: ["B", "C", "D", "E"] },
+          prices: { A: { [D0]: 100, [MAR1]: 700 }, E: { [D0]: 10 } },
+          locked: { A: { [MAR1]: "below" } },
+        },
+        settings,
+      );
+      expect(months[1]).toMatchObject({
+        sold: [{ symbol: "A", day: MAR2, quantity: 10 }],
+        bought: [{ symbol: "E", day: MAR2, amount: 4000 }],
+        cash: 3000,
+      });
+    });
+
+    it.each([
+      ["locked", { locked: { A: { [MAR1]: "below" } } }, 300],
+      ["notTraded", {}, null],
+    ] as const)("only at the next Rebalance when it is %s", async (reason, unusual, marchOpen) => {
+      const { months } = await run(
+        { ranks, prices: { A: { [D0]: 100, [FEB2]: 300, [MAR1]: marchOpen, [MAR2]: 300 } }, ...unusual },
+        settings,
+      );
+      expect(months[1]).toMatchObject({ trimmed: [], notes: [{ kind: "aboveTrimLimit", day: MAR1, symbol: "A", reason }] });
+      expect(months[2]).toMatchObject({ trimmed: [{ symbol: "A", day: APR1, quantity: 2 }], notes: [] });
+    });
+
+    it("but judges it afresh at that Rebalance", async () => {
+      const { months } = await run(
+        { ranks, prices: { A: { [D0]: 100, [MAR1]: 300, [MAR2]: 150 } }, locked: { A: { [MAR1]: "below" } } },
+        settings,
+      );
+      expect(months[2]).toMatchObject({ trimmed: [], notes: [] });
+    });
+
+    it("but never its last share", async () => {
+      const { months } = await run(
+        { ranks: { [D0]: ["A", "B", "C", "D"] }, prices: { A: { [D0]: 900, [MAR1]: 2500 } } },
+        settings,
+      );
+      expect(months[1]).toMatchObject({
+        trimmed: [],
+        notes: [{ kind: "aboveTrimLimit", day: MAR1, symbol: "A", reason: "lastShare" }],
+      });
+      expect(months[1]!.held[0]).toMatchObject({ symbol: "A", quantity: 1 });
+    });
+
+    it("and counts only the shares left when it is sold", async () => {
+      const { months } = await run(
+        {
+          ranks: { ...ranks, [MAR2]: ["B", "C", "D"] },
+          prices: { A: { [D0]: 100, [MAR1]: 300, [APR1]: 200 } },
+        },
+        settings,
+      );
+      expect(months[1]!.trimmed).toMatchObject([{ quantity: 2, gain: 400 }]);
+      expect(months[2]!.sold).toMatchObject([{ symbol: "A", boughtQuantity: 8, quantity: 8, gain: 800, gainPct: 100 }]);
+    });
+
+    it("before and after a split without losing track of the cost", async () => {
+      const splitOn = (exDate: string) =>
+        run(
+          {
+            ranks: { ...ranks, [MAR2]: ["B", "C", "D"] },
+            prices: { A: { [D0]: 100, [FEB2]: exDate === FEB2 ? 60 : 300, [MAR2]: 60 } },
+            factors: { A: [{ exDate, factor: 5 }] },
+          },
+          settings,
+        );
+
+      // 2400 of 6000 is 40 shares at 60 after the split, or 8 at 300 before it.
+      const before = await splitOn(FEB2);
+      expect(before.months[1]!.trimmed).toMatchObject([{ quantity: 10, amount: 600, gain: 400 }]);
+      const after = await splitOn(MAR2);
+      expect(after.months[1]!.trimmed).toMatchObject([{ quantity: 2, amount: 600, gain: 400 }]);
+      for (const { months } of [before, after]) {
+        expect(months[2]!.sold).toMatchObject([{ boughtQuantity: 8, quantity: 40, gain: 1600, gainPct: 200 }]);
+      }
+    });
+  });
+
+  it("names the largest Holding at any day's close", async () => {
+    const { largestHolding } = await run({
+      ranks: { [D0]: ["A", "B"] },
+      prices: { A: { [D0]: 100, [FEB2]: 300, [MAR1]: 100 } },
+    });
+    expect(largestHolding).toEqual({ symbol: "A", day: FEB2, share: 75 });
+
+    expect((await run({ ranks: { [D0]: [] } })).largestHolding).toBeNull();
   });
 
   it("summarises the run against the Benchmark", async () => {

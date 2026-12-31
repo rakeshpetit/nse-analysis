@@ -1,9 +1,12 @@
-/** The rules are in issues/web: 0040-backtest-a-screen.md, 0047-sell-holdings-that-stopped-trading.md and 0053-optional-exit-rules.md. */
+/** The rules are in issues/web: 0040-backtest-a-screen.md, 0047-sell-holdings-that-stopped-trading.md, 0053-optional-exit-rules.md and 0057-trim-oversized-holdings.md. */
 
 import { formatDay } from "./format";
 
 /** At a Rebalance, a Holding with no Daily Bar for more calendar days than this has stopped trading for good. */
 const STOPPED_TRADING_DAYS = 30;
+
+/** Of a share, so that floating-point noise doesn't trim a Holding that is exactly at the Trim Limit. */
+const SHARE_ROUNDING = 1e-9;
 
 export interface BacktestSettings {
   /** The first and last Trading Day of the Backtest. */
@@ -12,6 +15,8 @@ export interface BacktestSettings {
   stockCount: number;
   /** Null never sells on rank. */
   exitRank: number | null;
+  /** Percent of the Backtest's value. Null never trims. */
+  trimLimit: number | null;
   seed: number;
 }
 
@@ -84,9 +89,27 @@ export interface Sold {
   reason: string;
   boughtOn: string;
   boughtAt: number;
+  /** What the shares sold were before any Corporate Action, so it leaves out those trimmed earlier. */
   boughtQuantity: number;
   price: number;
   quantity: number;
+  gain: number;
+  gainPct: number;
+}
+
+export interface Trimmed {
+  symbol: string;
+  name: string;
+  day: string;
+  /** Percent of the Backtest's value at that day's open. */
+  shareBefore: number;
+  shareAfter: number;
+  boughtOn: string;
+  boughtAt: number;
+  price: number;
+  quantity: number;
+  amount: number;
+  /** On the shares trimmed only. */
   gain: number;
   gainPct: number;
 }
@@ -116,6 +139,7 @@ export type BacktestNote =
   | { kind: "placesEmpty"; day: string; count: number }
   | { kind: "saleDelayed"; day: string; symbol: string; reason: "locked" | "notTraded" }
   | { kind: "saleCancelled"; day: string; symbol: string }
+  | { kind: "aboveTrimLimit"; day: string; symbol: string; reason: "locked" | "notTraded" | "lastShare" }
   | { kind: "quantityChanged"; day: string; symbol: string; factor: number; from: number; to: number };
 
 export interface BacktestMonth {
@@ -127,6 +151,7 @@ export interface BacktestMonth {
   returnPct: number;
   benchmarkReturnPct: number | null;
   sold: Sold[];
+  trimmed: Trimmed[];
   bought: Bought[];
   /** Right after the trades on `day`, at that day's close. */
   held: Held[];
@@ -143,6 +168,8 @@ export interface Backtest {
   returnPct: number;
   benchmarkReturnPct: number | null;
   worstFallPct: number;
+  /** The highest share of the value any Holding had at a day's close; null when nothing was held. */
+  largestHolding: { symbol: string; day: string; share: number } | null;
   tradeCount: number;
   /** Null when nothing was sold. */
   profitableSalesPct: number | null;
@@ -156,7 +183,9 @@ interface Holding extends RankedSecurity {
   entryFailure: string | null;
   boughtOn: string;
   boughtAt: number;
-  boughtQuantity: number;
+  /** What Corporate Actions have multiplied its quantity by since it was bought. */
+  quantityFactor: number;
+  /** Of the shares still held. */
   cost: number;
   quantity: number;
   /** On the share basis of the day being processed. */
@@ -181,7 +210,7 @@ export async function runBacktest(
   tradingDays: string[],
   benchmarkCloses: Map<string, number>,
 ): Promise<Backtest> {
-  const { startDay, endDay, stockCount, exitRank, seed } = settings;
+  const { startDay, endDay, stockCount, exitRank, trimLimit, seed } = settings;
   const startIndex = tradingDays.indexOf(startDay);
   const endIndex = tradingDays.indexOf(endDay);
   if (startIndex < 1 || endIndex < startIndex) throw new Error(`No Backtest from ${startDay} to ${endDay}`);
@@ -192,6 +221,7 @@ export async function runBacktest(
   const days = tradingDays.slice(startIndex, endIndex + 1);
   const values: number[] = [];
   const benchmarkValues: (number | null)[] = [];
+  let largestHolding: Backtest["largestHolding"] = null;
 
   // The Benchmark has no opening price here, so it is bought at the close the first ranks use.
   const benchmarkStart = benchmarkCloses.get(tradingDays[startIndex - 1]!);
@@ -204,7 +234,7 @@ export async function runBacktest(
     const startsMonth = i === 0 || monthOf(day) !== monthOf(previousDay);
     if (startsMonth) {
       months.push({
-        day, value: 0, cash: 0, returnPct: 0, benchmarkReturnPct: null, sold: [], bought: [], held: [], notes: [],
+        day, value: 0, cash: 0, returnPct: 0, benchmarkReturnPct: null, sold: [], trimmed: [], bought: [], held: [], notes: [],
       });
     }
     const month = months.at(-1)!;
@@ -222,6 +252,10 @@ export async function runBacktest(
 
     const value = worth();
     values.push(value);
+    for (const holding of holdings) {
+      const share = shareOf(holding, value);
+      if (share > (largestHolding?.share ?? 0)) largestHolding = { symbol: holding.symbol, day, share };
+    }
     const benchmarkClose = benchmarkCloses.get(day);
     if (benchmarkStart !== undefined && benchmarkClose !== undefined) {
       benchmarkValue = (seed * benchmarkClose) / benchmarkStart;
@@ -281,7 +315,7 @@ export async function runBacktest(
         reason: hasStopped ? `stopped trading, last close ${formatDay(holding.lastTradedOn)}` : holding.saleReason!,
         boughtOn: holding.boughtOn,
         boughtAt: holding.boughtAt,
-        boughtQuantity: holding.boughtQuantity,
+        boughtQuantity: holding.quantity / holding.quantityFactor,
         price,
         quantity: holding.quantity,
         gain: proceeds - holding.cost,
@@ -291,9 +325,16 @@ export async function runBacktest(
     if (!isRebalance && soldIds.size === 0) return;
     holdings = holdings.filter((h) => !soldIds.has(h.securityId));
 
+    const valueAtOpen = holdings.reduce(
+      (sum, h) => sum + h.quantity * (opening.get(h.securityId)?.open ?? h.lastClose),
+      cash,
+    );
+    const mostPerHolding = trimLimit === null ? Infinity : (valueAtOpen * trimLimit) / 100;
+    if (isRebalance) trimHoldings(day, opening, valueAtOpen, mostPerHolding, month);
+
     const emptyPlaces = stockCount - holdings.length;
     if (emptyPlaces === 0) return;
-    const placeMoney = cash / emptyPlaces;
+    const placeMoney = Math.min(cash / emptyPlaces, mostPerHolding);
     const unavailable = new Set([...soldIds, ...holdings.map((h) => h.securityId)]);
     const skipped: Record<SkipReason, string[]> = { pastExitLimit: [], locked: [], notTraded: [], tooDear: [] };
     const purchases: { security: RankedSecurity; rank: number; price: number; quantity: number }[] = [];
@@ -323,7 +364,7 @@ export async function runBacktest(
         entryFailure: null,
         boughtOn: day,
         boughtAt: price,
-        boughtQuantity: quantity,
+        quantityFactor: 1,
         cost: amount,
         quantity,
         lastClose: price,
@@ -338,6 +379,52 @@ export async function runBacktest(
     }
     const stillEmpty = emptyPlaces - purchases.length;
     if (stillEmpty > 0) month.notes.push({ kind: "placesEmpty", day, count: stillEmpty });
+  }
+
+  function trimHoldings(
+    day: string,
+    opening: Map<string, OpeningTrade>,
+    valueAtOpen: number,
+    mostPerHolding: number,
+    month: BacktestMonth,
+  ) {
+    for (const holding of holdings) {
+      if (holding.saleReason !== null) continue;
+      const trading = opening.get(holding.securityId);
+      const price = trading?.open ?? holding.lastClose;
+      const excess = holding.quantity - mostPerHolding / price;
+      if (excess <= SHARE_ROUNDING) continue;
+      const { symbol, name, boughtOn, boughtAt } = holding;
+      if (!trading || trading.locked === "below") {
+        month.notes.push({ kind: "aboveTrimLimit", day, symbol, reason: trading ? "locked" : "notTraded" });
+        continue;
+      }
+      const wanted = Math.ceil(excess - SHARE_ROUNDING);
+      const quantity = Math.min(wanted, Math.ceil(holding.quantity) - 1);
+      if (quantity < wanted) month.notes.push({ kind: "aboveTrimLimit", day, symbol, reason: "lastShare" });
+      if (quantity === 0) continue;
+
+      const amount = quantity * price;
+      const cost = (holding.cost * quantity) / holding.quantity;
+      const shareBefore = (holding.quantity * price * 100) / valueAtOpen;
+      holding.quantity -= quantity;
+      holding.cost -= cost;
+      cash += amount;
+      month.trimmed.push({
+        symbol,
+        name,
+        day,
+        shareBefore,
+        shareAfter: (holding.quantity * price * 100) / valueAtOpen,
+        boughtOn,
+        boughtAt,
+        price,
+        quantity,
+        amount,
+        gain: amount - cost,
+        gainPct: pctChange(cost, amount),
+      });
+    }
   }
 
   let monthStart = seed;
@@ -364,7 +451,8 @@ export async function runBacktest(
     returnPct: pctChange(seed, finalValue),
     benchmarkReturnPct: benchmarkValue === null ? null : pctChange(seed, benchmarkValue),
     worstFallPct: worstFall(seed, values),
-    tradeCount: sales.length + months.reduce((sum, m) => sum + m.bought.length, 0),
+    largestHolding,
+    tradeCount: sales.length + months.reduce((sum, m) => sum + m.trimmed.length + m.bought.length, 0),
     profitableSalesPct: sales.length === 0 ? null : (sales.filter((s) => s.gain > 0).length * 100) / sales.length,
     months,
   };
@@ -386,10 +474,13 @@ function applyFactors(holding: Holding, previousDay: string, day: string, notes:
     if (exDate <= previousDay || exDate > day) continue;
     const from = holding.quantity;
     holding.quantity *= factor;
+    holding.quantityFactor *= factor;
     holding.lastClose /= factor;
     notes.push({ kind: "quantityChanged", day, symbol: holding.symbol, factor, from, to: holding.quantity });
   }
 }
+
+const shareOf = (holding: Holding, totalValue: number) => (holding.quantity * holding.lastClose * 100) / totalValue;
 
 function heldRow(holding: Holding, day: string, totalValue: number): Held {
   const value = holding.quantity * holding.lastClose;
@@ -401,7 +492,7 @@ function heldRow(holding: Holding, day: string, totalValue: number): Held {
     boughtAt: holding.boughtAt,
     quantity: holding.quantity,
     value,
-    share: (value * 100) / totalValue,
+    share: shareOf(holding, totalValue),
     gainPct: pctChange(holding.cost, value),
     saleWaiting: holding.saleReason !== null,
     entryFailure: holding.entryFailure,

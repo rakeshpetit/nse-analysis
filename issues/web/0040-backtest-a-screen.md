@@ -28,14 +28,14 @@ An invalid setting gets a message on the page that says what is wrong with it.
 
 ### Trading rules
 
-#0053 has since changed what sells a Holding.
+#0053 has since changed what sells a Holding, and #0057 added an optional Trim Limit.
 
 - **Ranks** always come from the Screen Result of the Trading Day before the trade, and trades are at the open.
 - **First purchase**, on the start date: the best ranked Securities, with the seed split equally.
 - **Rebalance**, on the first Trading Day of each later month, up to and including the end date:
   1. Sell each Holding ranked below the Exit Rank or not in the Screen Result. With an Exit Rank of 50, rank 50 stays and rank 51 is sold.
   2. Buy the best ranked Securities not already held, splitting all the cash equally across the empty places.
-- Holdings that stay are never trimmed or topped up.
+- Holdings that stay are never topped up, and are trimmed only when there is a Trim Limit (#0057).
 - Only whole shares are bought. What is left over stays in cash and earns nothing.
 - If too few Securities pass the Screen, the share of the places left empty stays in cash until the next purchase. It is not spread over the others.
 - **A buy skips to the next ranked Security** when the Security is on a Locked Day above its previous close, has no Daily Bar that day, or costs more per share than the place's money.

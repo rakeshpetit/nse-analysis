@@ -185,7 +185,7 @@ A Security a Backtest owns on a given day, with its quantity and buy price.
 _Avoid_: position, pick, constituent
 
 **Rebalance**:
-A Backtest's monthly round of trades, on the first Trading Day of the month, using the Screen Result of the Trading Day before. It sells the Holdings past the Exit Rank or an Exit Limit, and those that left the Universe, and buys the best ranked Securities not already held. It never trims or tops up a Holding that stays. A sale that can't be made that day is made, and its replacement bought, on the first later Trading Day it can be. A Holding that has stopped trading for good is sold at its last close.
+A Backtest's monthly round of trades, on the first Trading Day of the month, using the Screen Result of the Trading Day before. It sells the Holdings past the Exit Rank or an Exit Limit, and those that left the Universe, and buys the best ranked Securities not already held. It makes a Trim to any Holding above the Trim Limit, and never tops one up. A sale that can't be made that day is made, and its replacement bought, on the first later Trading Day it can be. A Holding that has stopped trading for good is sold at its last close.
 _Avoid_: reset to equal weights, reshuffle
 
 **Exit Rank**:
@@ -195,6 +195,14 @@ _Avoid_: rank threshold, cutoff, stop loss
 **Exit Limit**:
 A limit on one of a Holding's values, such as its Volatility, Circuit Hits or close against a moving average, that gets it sold at a Rebalance when broken. It is separate from the Screen's own filters, which only decide what can be bought: failing one of those does not sell a Holding.
 _Avoid_: exit filter, sell rule, stop loss
+
+**Trim Limit**:
+The largest percentage of a Backtest's value that one Holding may be after a Rebalance. A Backtest can have none, and then never trims.
+_Avoid_: Exit Limit (which sells the whole Holding), position limit, cap
+
+**Trim**:
+A sale, at a Rebalance, of just enough of a Holding to bring it back to the Trim Limit. The Holding always stays, even if its last share alone is above the limit. The money joins the cash that buys that Rebalance's new Holdings.
+_Avoid_: exit, partial exit, reset to equal weights
 
 **Locked Day**:
 A Trading Day on which a Security traded at one price all day, above or below its previous close. A Backtest can't buy a Security locked above it or sell one locked below it.

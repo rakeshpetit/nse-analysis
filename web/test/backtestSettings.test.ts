@@ -8,7 +8,7 @@ const parse = (query = "") => parseBacktestSettings(new URLSearchParams(query), 
 describe("parseBacktestSettings", () => {
   it("defaults to every day that can be traded on", () => {
     expect(parse()).toMatchObject({
-      settings: { startDay: "2026-03-05", endDay: "2026-03-10", stockCount: 20, exitRank: 50, seed: 2_000_000 },
+      settings: { startDay: "2026-03-05", endDay: "2026-03-10", stockCount: 20, exitRank: 50, trimLimit: null, seed: 2_000_000 },
       errors: [],
       redundantParams: [],
     });
@@ -40,6 +40,11 @@ describe("parseBacktestSettings", () => {
     expect(parse("exitRank=")).toMatchObject({ settings: { exitRank: null }, redundantParams: [] });
   });
 
+  it("takes a Trim Limit above an equal share, and an empty one as none", () => {
+    expect(parse("trimLimit=5.1")).toMatchObject({ settings: { trimLimit: 5.1 }, redundantParams: [] });
+    expect(parse("trimLimit=")).toMatchObject({ settings: { trimLimit: null }, redundantParams: ["trimLimit"] });
+  });
+
   it.each([
     ["start=2026-03-04", "earliest start date is 5 Mar 2026"],
     ["start=2026-03-11", "after the latest Trading Day"],
@@ -53,6 +58,12 @@ describe("parseBacktestSettings", () => {
     ["exitRank=x", "Exit Rank must be a whole number"],
     ["exitRank=20", "higher than the number of stocks (20)"],
     ["stocks=50", "higher than the number of stocks (50)"],
+    ["trimLimit=5", "above an equal share of the 20 stocks (5.00%) and below 100%"],
+    ["stocks=10&trimLimit=10", "above an equal share of the 10 stocks (10.00%)"],
+    ["trimLimit=100", "below 100%"],
+    ["trimLimit=-10", "below 100%"],
+    ["trimLimit=ten", "below 100%"],
+    ["stocks=1&trimLimit=50", "needs at least 2 stocks"],
     ["seed=0", "above zero"],
     ["seed=-5", "above zero"],
   ])("explains what is wrong with %s", (query, message) => {
