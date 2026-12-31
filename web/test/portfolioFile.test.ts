@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { parseTradePrice } from "../app/money";
-import { workOutPortfolio, type EntryContent, type Trade } from "../app/portfolio";
+import { workOutPortfolio } from "../app/portfolio";
 import { createPortfolioFile, openPortfolioFile, type PortfolioFile } from "../app/portfolioFile.server";
+import { cash, createVersion1File, idOf, trades } from "./portfolioFixtures";
 
 let dir: string;
 let file: string;
@@ -15,22 +15,8 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true }));
 
-function trades(date: string, side: Trade["side"], quantity: number, symbol = "INFY"): EntryContent {
-  return {
-    kind: "trades",
-    date,
-    trades: [{ side, securityId: `id_${symbol}`, symbol, quantity, priceTenThousandths: parseTradePrice("100")! }],
-    charges: { stt: 10 },
-  };
-}
-const cash = (date: string, amountPaise: number): EntryContent => ({ kind: "cash", date, direction: "added", amountPaise });
 const heldIn = (portfolio: PortfolioFile) =>
   workOutPortfolio(portfolio.entries().map((e) => e.content)).held.map((h) => [h.symbol, h.quantity]);
-function idOf(result: ReturnType<PortfolioFile["add"]>): number {
-  if ("refusal" in result) throw new Error(result.refusal);
-  return result.id;
-}
-
 describe("opening", () => {
   it("finds nothing at a path with no file, and creates nothing", () => {
     expect(openPortfolioFile(file)).toBeNull();
@@ -163,5 +149,84 @@ describe("entries", () => {
     expect(() => portfolio.edit(7, cash("2026-12-01", 1))).toThrow(/No entry 7/);
     expect(() => portfolio.delete(7)).toThrow(/No entry 7/);
     expect(portfolio.versions(7)).toEqual([]);
+  });
+});
+
+const EXPORTED_AT = new Date("2026-12-31T18:30:00.000Z");
+
+describe("a file from an older schema version", () => {
+  it("is upgraded when opened, with its entries", () => {
+    createVersion1File(file, [cash("2026-12-01", 100)]);
+    {
+      using portfolio = openPortfolioFile(file)!;
+      expect(portfolio.exportState()).toEqual({ lastExportedAt: null, hasUnexportedChanges: true });
+      portfolio.recordExport(EXPORTED_AT, portfolio.exportCopy(EXPORTED_AT).entryVersionCount);
+    }
+
+    using reopened = openPortfolioFile(file)!;
+    expect(reopened.entries()).toEqual([{ id: 1, content: cash("2026-12-01", 100) }]);
+    expect(reopened.exportState().hasUnexportedChanges).toBe(false);
+  });
+});
+
+describe("exporting", () => {
+  let portfolio: PortfolioFile;
+  beforeEach(() => {
+    createPortfolioFile(file);
+    portfolio = openPortfolioFile(file)!;
+  });
+  afterEach(() => portfolio.close());
+
+  it("gives a complete copy, with the entry just made and every earlier version", () => {
+    const edited = idOf(portfolio.add(trades("2026-12-01", "buy", 5)));
+    portfolio.edit(edited, trades("2026-12-01", "buy", 6));
+    const deleted = idOf(portfolio.add(cash("2026-12-02", 100)));
+    portfolio.delete(deleted);
+    portfolio.add(cash("2026-12-03", 200));
+
+    const copyFile = path.join(dir, "copy.sqlite");
+    writeFileSync(copyFile, portfolio.exportCopy(EXPORTED_AT).bytes);
+
+    using copy = openPortfolioFile(copyFile)!;
+    expect(copy.entries()).toEqual(portfolio.entries());
+    expect(copy.entries()).toHaveLength(2);
+    for (const id of [edited, deleted]) expect(copy.versions(id)).toEqual(portfolio.versions(id));
+    expect(copy.exportState()).toEqual({ lastExportedAt: EXPORTED_AT.toISOString(), hasUnexportedChanges: false });
+  });
+
+  it("is only called for once there is something to lose", () => {
+    expect(portfolio.exportState()).toEqual({ lastExportedAt: null, hasUnexportedChanges: false });
+  });
+
+  it("is called for again after each addition, edit and deletion", () => {
+    let id = 0;
+    const changes = [
+      () => (id = idOf(portfolio.add(cash("2026-12-01", 100)))),
+      () => portfolio.edit(id, cash("2026-12-01", 200)),
+      () => portfolio.delete(id),
+    ];
+    for (const change of changes) {
+      change();
+      expect(portfolio.exportState().hasUnexportedChanges).toBe(true);
+      portfolio.recordExport(EXPORTED_AT, portfolio.exportCopy(EXPORTED_AT).entryVersionCount);
+      expect(portfolio.exportState()).toEqual({
+        lastExportedAt: EXPORTED_AT.toISOString(),
+        hasUnexportedChanges: false,
+      });
+    }
+  });
+
+  it("still counts as not exported when only the copy was made, or an entry came after it", () => {
+    portfolio.add(cash("2026-12-01", 100));
+    const { entryVersionCount } = portfolio.exportCopy(EXPORTED_AT);
+    expect(portfolio.exportState()).toEqual({ lastExportedAt: null, hasUnexportedChanges: true });
+
+    portfolio.add(cash("2026-12-02", 100));
+    portfolio.recordExport(EXPORTED_AT, entryVersionCount);
+    expect(portfolio.exportState().hasUnexportedChanges).toBe(true);
+  });
+
+  it("can't be recorded for more than the file holds", () => {
+    expect(() => portfolio.recordExport(EXPORTED_AT, 5)).toThrow();
   });
 });

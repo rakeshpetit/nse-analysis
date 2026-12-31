@@ -1,4 +1,5 @@
-import { closeSync, mkdirSync, openSync, rmSync, statSync } from "node:fs";
+import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
@@ -7,7 +8,23 @@ import { workOutPortfolio, type EntryContent } from "./portfolio";
 
 /** Marks a SQLite file as a Portfolio: "NSEP" in ASCII. */
 const APPLICATION_ID = 0x4e534550;
-const SCHEMA_VERSION = 1;
+/** Files exist at every schema version, so only add to the end. */
+const SCHEMA_UPGRADES = [
+  `PRAGMA application_id = ${APPLICATION_ID};
+   -- Rows are only ever added: an entry's highest version is the current one.
+   CREATE TABLE entry_version (
+     entry_id INTEGER NOT NULL,
+     version INTEGER NOT NULL,
+     recorded_at TEXT NOT NULL,
+     content TEXT CHECK (json_valid(content)), -- NULL when the entry was deleted
+     PRIMARY KEY (entry_id, version)
+   ) STRICT;`,
+  `CREATE TABLE export (
+     exported_at TEXT NOT NULL,
+     entry_version_count INTEGER NOT NULL -- rows of entry_version in the exported copy
+   ) STRICT;`,
+];
+const SCHEMA_VERSION = SCHEMA_UPGRADES.length;
 
 export interface Entry {
   id: number;
@@ -20,8 +37,25 @@ export interface EntryVersion {
   content: EntryContent | null;
 }
 
+export interface ExportState {
+  /** Null if it never was. */
+  lastExportedAt: string | null;
+  /** Whether an entry has been added, changed or deleted since. */
+  hasUnexportedChanges: boolean;
+}
+
 /** `refusal` says why nothing was saved. */
 export type SaveResult = { id: number } | { refusal: string };
+
+/** `problem` completes a sentence that starts with the file, such as "is damaged". */
+export class PortfolioFileError extends Error {
+  readonly problem: string;
+
+  constructor(file: string, problem: string) {
+    super(`${file} ${problem}`);
+    this.problem = problem;
+  }
+}
 
 /** Where this copy of the app keeps its Portfolio; null where it must not have one (ADR 0008). */
 export function portfolioPath(): string | null {
@@ -34,20 +68,7 @@ export function createPortfolioFile(file: string): void {
   try {
     const db = connect(file);
     try {
-      db.exec(`
-        BEGIN;
-        PRAGMA application_id = ${APPLICATION_ID};
-        PRAGMA user_version = ${SCHEMA_VERSION};
-        -- Rows are only ever added: an entry's highest version is the current one.
-        CREATE TABLE entry_version (
-          entry_id INTEGER NOT NULL,
-          version INTEGER NOT NULL,
-          recorded_at TEXT NOT NULL,
-          content TEXT CHECK (json_valid(content)), -- NULL when the entry was deleted
-          PRIMARY KEY (entry_id, version)
-        ) STRICT;
-        COMMIT;
-      `);
+      upgradeSchema(db);
     } finally {
       db.close();
     }
@@ -60,18 +81,71 @@ export function createPortfolioFile(file: string): void {
 /** Null when no file is there, which may mean it was lost, so nothing is created. */
 export function openPortfolioFile(file: string): PortfolioFile | null {
   if (!statSync(file, { throwIfNoEntry: false })) return null;
+  return namingDamage(file, () => {
+    const db = connect(file);
+    try {
+      const version = pragma(db, "user_version");
+      if (pragma(db, "application_id") !== APPLICATION_ID || version < 1) {
+        throw new PortfolioFileError(file, "is not a Portfolio file");
+      }
+      if (version > SCHEMA_VERSION) {
+        throw new PortfolioFileError(
+          file,
+          `has schema version ${version}, from a newer version of this app: this one reads up to ${SCHEMA_VERSION}`,
+        );
+      }
+      if (version < SCHEMA_VERSION) upgradeSchema(db);
+      return new PortfolioFile(db, file);
+    } catch (error) {
+      db.close();
+      throw error;
+    }
+  });
+}
+
+/** Keeps every other connection from writing until it is closed. Null for a file SQLite can't read. */
+export function lockPortfolioFile(file: string): DatabaseSync | null {
   const db = connect(file);
   try {
-    if (pragma(db, "application_id") !== APPLICATION_ID) throw new Error(`${file} is not a Portfolio file`);
-    const version = pragma(db, "user_version");
-    if (version !== SCHEMA_VERSION) {
-      throw new Error(`${file} has schema version ${version}, but this app reads version ${SCHEMA_VERSION}`);
-    }
+    // Takes in whatever a WAL or journal beside the file still holds.
+    db.exec("PRAGMA journal_mode = DELETE");
+    db.exec("BEGIN IMMEDIATE");
+    return db;
   } catch (error) {
     db.close();
+    if (damageIn(error) !== null) return null;
     throw error;
   }
-  return new PortfolioFile(db);
+}
+
+/** SQLite's result codes for a file it can read but not make sense of: https://sqlite.org/rescode.html */
+const SQLITE_ERROR = 1;
+const SQLITE_CORRUPT = 11;
+const SQLITE_NOTADB = 26;
+
+function damageIn(error: unknown): string | null {
+  const { errcode } = error as { errcode?: number };
+  if (errcode === undefined) return null;
+  // The low byte is the primary code; the rest gives more detail.
+  switch (errcode & 0xff) {
+    case SQLITE_NOTADB:
+      return "is not a Portfolio file";
+    case SQLITE_CORRUPT:
+    case SQLITE_ERROR: // Such as a missing table.
+      return "is damaged";
+    default:
+      return null;
+  }
+}
+
+export function namingDamage<T>(file: string, read: () => T): T {
+  try {
+    return read();
+  } catch (error) {
+    const damage = damageIn(error);
+    if (damage === null) throw error;
+    throw new PortfolioFileError(file, damage);
+  }
 }
 
 function connect(file: string): DatabaseSync {
@@ -81,8 +155,36 @@ function connect(file: string): DatabaseSync {
   return new DatabaseSync(url, { timeout: 5_000 });
 }
 
-function pragma(db: DatabaseSync, name: "application_id" | "user_version"): unknown {
-  return db.prepare(`PRAGMA ${name}`).get()![name];
+function pragma(db: DatabaseSync, name: "application_id" | "user_version"): number {
+  return db.prepare(`PRAGMA ${name}`).get()![name] as number;
+}
+
+function upgradeSchema(db: DatabaseSync): void {
+  inTransaction(db, () => {
+    for (const sql of SCHEMA_UPGRADES.slice(pragma(db, "user_version"))) db.exec(sql);
+    db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+  });
+}
+
+function inTransaction<T>(db: DatabaseSync, run: () => T): T {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = run();
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    if (db.isTransaction) db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+export function inTemporaryDirectory<T>(run: (dir: string) => T): T {
+  const dir = mkdtempSync(path.join(tmpdir(), "nse-portfolio-"));
+  try {
+    return run(dir);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
 }
 
 interface VersionRow {
@@ -95,12 +197,20 @@ function readContent(row: VersionRow): EntryContent | null {
   return row.content === null ? null : (JSON.parse(row.content) as EntryContent);
 }
 
+function inodeOf(file: string): bigint | undefined {
+  return statSync(file, { bigint: true, throwIfNoEntry: false })?.ino;
+}
+
 /** One open Portfolio. Every save keeps the versions before it, and one that oversells is refused. */
 export class PortfolioFile {
   readonly #db: DatabaseSync;
+  readonly #file: string;
+  readonly #inode: bigint;
 
-  constructor(db: DatabaseSync) {
+  constructor(db: DatabaseSync, file: string) {
     this.#db = db;
+    this.#file = file;
+    this.#inode = inodeOf(file)!;
   }
 
   close(): void {
@@ -151,17 +261,72 @@ export class PortfolioFile {
     return this.#save(id, null);
   }
 
+  exportState(): ExportState {
+    const last = this.#db
+      .prepare("SELECT exported_at, entry_version_count FROM export ORDER BY rowid DESC LIMIT 1")
+      .get() as { exported_at: string; entry_version_count: number } | undefined;
+    return {
+      lastExportedAt: last?.exported_at ?? null,
+      hasUnexportedChanges: this.#entryVersionCount() > (last?.entry_version_count ?? 0),
+    };
+  }
+
+  /** A complete copy, which says it was exported. This file only says so after `recordExport`, once the copy is safely away. */
+  exportCopy(now: Date): { bytes: Uint8Array<ArrayBuffer>; entryVersionCount: number } {
+    return inTemporaryDirectory((dir) => {
+      const copyFile = path.join(dir, "export.sqlite");
+      this.#copyTo(copyFile);
+      let entryVersionCount: number;
+      {
+        using copy = openPortfolioFile(copyFile)!;
+        entryVersionCount = copy.#entryVersionCount();
+        copy.recordExport(now, entryVersionCount);
+      }
+      return { bytes: new Uint8Array(readFileSync(copyFile)), entryVersionCount };
+    });
+  }
+
+  /** A complete copy in SQLite's default journal mode. Throws a PortfolioFileError if anything in the file is damaged. */
+  checkedCopy(): Uint8Array<ArrayBuffer> {
+    return namingDamage(this.#file, () => {
+      const problems = this.#db.prepare("PRAGMA integrity_check").all();
+      if (problems[0]?.integrity_check !== "ok") throw new PortfolioFileError(this.#file, "is damaged");
+      return inTemporaryDirectory((dir) => {
+        const copyFile = path.join(dir, "copy.sqlite");
+        this.#copyTo(copyFile);
+        return new Uint8Array(readFileSync(copyFile));
+      });
+    });
+  }
+
+  #copyTo(copyFile: string): void {
+    this.#db.prepare("VACUUM INTO ?").run(copyFile);
+  }
+
+  /** `entryVersionCount` is the exported copy's, as entries may have been added since it was made. */
+  recordExport(now: Date, entryVersionCount: number): void {
+    if (entryVersionCount > this.#entryVersionCount()) throw new Error("That export isn’t of this Portfolio");
+    this.#db
+      .prepare("INSERT INTO export (exported_at, entry_version_count) VALUES (?, ?)")
+      .run(now.toISOString(), entryVersionCount);
+  }
+
+  #entryVersionCount(): number {
+    const { count } = this.#db.prepare("SELECT count(*) AS count FROM entry_version").get() as { count: number };
+    return count;
+  }
+
   #save(existingId: number | null, content: EntryContent | null): SaveResult {
-    this.#db.exec("BEGIN IMMEDIATE");
-    try {
+    return inTransaction(this.#db, () => {
+      // An import has replaced the file since it was opened, so this would be saved in the one set aside.
+      if (inodeOf(this.#file) !== this.#inode) {
+        return { refusal: "Another Portfolio was imported just now, so this wasn’t saved" };
+      }
       if (existingId !== null && !this.entry(existingId)) throw new Error(`No entry ${existingId}`);
       const others = this.entries().filter((e) => e.id !== existingId);
       const refusal = refusalOf([...others.map((e) => e.content), ...(content ? [content] : [])]);
-      if (refusal !== null) {
-        this.#db.exec("ROLLBACK");
-        return { refusal };
-      }
-      const { id } = this.#db
+      if (refusal !== null) return { refusal };
+      return this.#db
         .prepare(
           `INSERT INTO entry_version (entry_id, version, recorded_at, content)
            SELECT target.id, (SELECT count(*) + 1 FROM entry_version WHERE entry_id = target.id), ?, ?
@@ -169,12 +334,7 @@ export class PortfolioFile {
            RETURNING entry_id AS id`,
         )
         .get(new Date().toISOString(), content && JSON.stringify(content), existingId) as { id: number };
-      this.#db.exec("COMMIT");
-      return { id };
-    } catch (error) {
-      if (this.#db.isTransaction) this.#db.exec("ROLLBACK");
-      throw error;
-    }
+    });
   }
 }
 

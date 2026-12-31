@@ -15,6 +15,24 @@
   border-radius: 0.375rem;
 }
 
+.backup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.export {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.lastExported {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
 .row {
   border-bottom: 1px solid var(--line);
   vertical-align: top;

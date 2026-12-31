@@ -13,6 +13,7 @@ import type { Route } from "./+types/portfolio-entry";
 import styles from "./portfolio.module.css";
 
 const NEW_ENTRY_ID = "new";
+const SHOWN_VERSION_FIELD = "shownVersion";
 const SYMBOLS_LIST_ID = "symbols";
 const STARTING_TRADE_ROWS = 3;
 
@@ -37,10 +38,12 @@ function findEntry(portfolio: PortfolioFile, id: string, request: Request) {
 export function loader({ request, params }: Route.LoaderArgs) {
   return withPortfolio(async (portfolio) => {
     const { kind, saved } = findEntry(portfolio, params.id, request);
+    const versions = saved ? portfolio.versions(saved.id) : [];
     return {
       kind,
       saved,
-      earlierVersions: saved ? portfolio.versions(saved.id).slice(0, -1).reverse() : [],
+      shownVersion: versions.at(-1)?.recordedAt ?? null,
+      earlierVersions: versions.slice(0, -1).reverse(),
       symbols: kind === "cash" ? [] : await securitySymbols(getDb()),
       today: todayInIndia(),
     };
@@ -51,6 +54,14 @@ export function action({ request, params }: Route.ActionArgs) {
   return withPortfolio(async (portfolio) => {
     const { kind, saved } = findEntry(portfolio, params.id, request);
     const form = await request.formData();
+
+    // The page may have been open since before an import, which can give this number to another entry.
+    if (saved && form.get(SHOWN_VERSION_FIELD) !== portfolio.versions(saved.id).at(-1)!.recordedAt) {
+      return data(
+        { errors: ["This entry has changed since you opened it. Reload the page to see it as it is now."] },
+        { status: 409 },
+      );
+    }
 
     let result;
     if (saved && form.get("intent") === "delete") {
@@ -73,7 +84,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export default function PortfolioEntryPage({ loaderData, actionData }: Route.ComponentProps) {
-  const { kind, saved, earlierVersions, symbols, today } = loaderData;
+  const { kind, saved, shownVersion, earlierVersions, symbols, today } = loaderData;
   const isSaving = useNavigation().state !== "idle";
   const content = saved?.content;
 
@@ -91,6 +102,7 @@ export default function PortfolioEntryPage({ loaderData, actionData }: Route.Com
         </ul>
       )}
       <Form key={saved?.id ?? kind} method="post" className={styles.entry}>
+        {shownVersion && <input type="hidden" name={SHOWN_VERSION_FIELD} value={shownVersion} />}
         <label>
           Date
           <input type="date" name="date" required max={today} defaultValue={content?.date ?? today} />
@@ -113,6 +125,7 @@ export default function PortfolioEntryPage({ loaderData, actionData }: Route.Com
         <details className={styles.delete}>
           <summary>Delete this entry</summary>
           <Form method="post">
+            {shownVersion && <input type="hidden" name={SHOWN_VERSION_FIELD} value={shownVersion} />}
             <p>Cash and quantities are worked out again without it. The file keeps a copy.</p>
             <button type="submit" name="intent" value="delete" disabled={isSaving}>
               Delete

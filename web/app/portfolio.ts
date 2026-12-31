@@ -49,6 +49,13 @@ export type EntryContent =
   | { kind: "cash"; date: string; direction: "added" | "withdrawn"; amountPaise: number };
 export type EntryKind = EntryContent["kind"];
 
+export const TRADE_SIDE_LABELS: Record<Trade["side"], string> = { buy: "Bought", sell: "Sold" };
+
+export function entryLabel(content: Extract<EntryContent, { kind: "charge" | "cash" }>): string {
+  if (content.kind === "cash") return content.direction === "added" ? "Cash added" : "Cash taken out";
+  return SEPARATE_CHARGES.find((c) => c.type === content.chargeType)!.label;
+}
+
 /**
  * A day's charges split across its trades by value, in the order of `trades`. Each type is split
  * by itself and adds up exactly: the paise left after rounding down go to the largest remainders.

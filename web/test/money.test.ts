@@ -61,4 +61,8 @@ describe("showing paise", () => {
     expect(paiseToText(123_450)).toBe("1234.50");
     expect(parsePaise(paiseToText(7))).toBe(7);
   });
+
+  it("gives a minus for money taken, below a rupee too", () => {
+    expect(paiseToText(-5)).toBe("-0.05");
+  });
 });

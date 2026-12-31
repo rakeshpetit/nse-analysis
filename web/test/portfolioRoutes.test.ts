@@ -3,9 +3,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "../app/data.server";
+import { ENTRY_VERSION_COUNT_HEADER } from "../app/portfolioExport";
 import * as home from "../app/routes/home";
 import * as portfolio from "../app/routes/portfolio";
+import * as portfolioCsvRoute from "../app/routes/portfolio-csv";
 import * as portfolioEntry from "../app/routes/portfolio-entry";
+import * as portfolioExport from "../app/routes/portfolio-export";
+import * as portfolioImport from "../app/routes/portfolio-import";
 import { createTestDb, seedSymbolHistory, type TestDb } from "./testDb";
 
 let t: TestDb;
@@ -45,6 +49,31 @@ const loadEntry = (id: string, search = "") =>
 const submitEntry = (id: string, fields: [string, string][], search = "") =>
   portfolioEntry.action(requestArgs(`/portfolio/entries/${id}${search}`, { id }, fields));
 
+const downloadFile = () => portfolioExport.loader();
+function confirmDownload(entryVersionCount: string | null) {
+  const fields: [string, string][] = entryVersionCount === null ? [] : [["entryVersionCount", entryVersionCount]];
+  return portfolioExport.action(requestArgs("/portfolio/export", {}, fields));
+}
+async function exportFile() {
+  const response = await downloadFile();
+  await confirmDownload(response.headers.get(ENTRY_VERSION_COUNT_HEADER));
+  return response;
+}
+const downloadCsv = () => portfolioCsvRoute.loader();
+const loadImport = () => portfolioImport.loader();
+function submitImport(bytes: BlobPart | null, fields: Record<string, string> = {}) {
+  const body = new FormData();
+  if (bytes !== null) body.set("file", new File([bytes], "portfolio.sqlite"));
+  for (const [name, value] of Object.entries(fields)) body.set(name, value);
+  const request = new Request("http://localhost/portfolio/import", { method: "POST", body });
+  return portfolioImport.action({ request, params: {}, context: {}, url: new URL(request.url), pattern: "" } as never);
+}
+async function importFile(bytes: BlobPart) {
+  const checked = await submitImport(bytes);
+  if (!("incoming" in checked) || !checked.incoming) throw new Error("The file was refused");
+  return submitImport(bytes, { confirmedSha256: checked.incoming.sha256 });
+}
+
 const TRADES: [string, string][] = [
   ["date", "2026-12-01"],
   ["side", "buy"],
@@ -53,6 +82,9 @@ const TRADES: [string, string][] = [
   ["price", "100"],
   ["charge.stt", "1.05"],
 ];
+async function withShownVersion(id: string, fields: [string, string][]): Promise<[string, string][]> {
+  return [...fields, ["shownVersion", (await loadEntry(id)).shownVersion!]];
+}
 /** What the loader or action threw or returned as a status. */
 async function statusOf(run: () => unknown): Promise<number | undefined> {
   const result = await (async () => run())().catch((thrown: unknown) => thrown);
@@ -70,6 +102,11 @@ describe("without PORTFOLIO_FILE", () => {
     expect(await statusOf(start)).toBe(404);
     expect(await statusOf(() => loadEntry("new", "?kind=cash"))).toBe(404);
     expect(await statusOf(() => submitEntry("new", TRADES, "?kind=trades"))).toBe(404);
+    expect(await statusOf(downloadFile)).toBe(404);
+    expect(await statusOf(() => confirmDownload("1"))).toBe(404);
+    expect(await statusOf(downloadCsv)).toBe(404);
+    expect(await statusOf(loadImport)).toBe(404);
+    expect(await statusOf(() => submitImport("x"))).toBe(404);
   });
 
   it("counts an empty path as none", async () => {
@@ -135,11 +172,11 @@ describe("entries", () => {
     await submitEntry("new", TRADES, "?kind=trades");
     const edited = TRADES.map(([name, value]): [string, string] => [name, name === "quantity" ? "20" : value]);
 
-    expect(await statusOf(() => submitEntry("1", edited))).toBe(302);
+    expect(await statusOf(async () => submitEntry("1", await withShownVersion("1", edited)))).toBe(302);
     expect(await load()).toMatchObject({ held: [{ quantity: 20 }] });
     expect((await loadEntry("1")).earlierVersions).toMatchObject([{ content: { trades: [{ quantity: 10 }] } }]);
 
-    expect(await statusOf(() => submitEntry("1", [["intent", "delete"]]))).toBe(302);
+    expect(await statusOf(async () => submitEntry("1", await withShownVersion("1", [["intent", "delete"]])))).toBe(302);
     expect(await load()).toMatchObject({ entries: [], held: [] });
   });
 
@@ -148,5 +185,111 @@ describe("entries", () => {
     expect(await statusOf(() => loadEntry("x"))).toBe(404);
     expect(await statusOf(() => loadEntry("new", "?kind=x"))).toBe(404);
     expect(await statusOf(() => submitEntry("7", [["intent", "delete"]]))).toBe(404);
+  });
+});
+
+describe("backing up", () => {
+  beforeEach(start);
+
+  it("is asked for after an entry, and no longer after an export", async () => {
+    expect(await load()).toMatchObject({ lastExportedText: null, hasUnexportedChanges: false });
+    await submitEntry("new", TRADES, "?kind=trades");
+    expect(await load()).toMatchObject({ lastExportedText: null, hasUnexportedChanges: true });
+
+    await exportFile();
+
+    expect(await load()).toMatchObject({
+      lastExportedText: expect.stringMatching(/^\d{1,2} \w{3} \d{4}, \d{2}:\d{2}$/),
+      hasUnexportedChanges: false,
+    });
+  });
+
+  it("is still asked for when the download never arrived", async () => {
+    await submitEntry("new", TRADES, "?kind=trades");
+
+    await downloadFile();
+    expect(await statusOf(() => confirmDownload(null))).toBe(400);
+
+    expect(await load()).toMatchObject({ lastExportedText: null, hasUnexportedChanges: true });
+  });
+
+  it("downloads the file under a dated name", async () => {
+    const response = await exportFile();
+
+    expect(response.headers.get("Content-Disposition")).toMatch(
+      /^attachment; filename="portfolio-\d{4}-\d{2}-\d{2}-\d{4}\.sqlite"$/,
+    );
+  });
+
+  it("downloads the entries as CSV, which doesn't count as a backup", async () => {
+    await submitEntry("new", TRADES, "?kind=trades");
+
+    const response = await downloadCsv();
+
+    expect(response.headers.get("Content-Disposition")).toMatch(/^attachment; filename="portfolio-[\d-]+\.csv"$/);
+    expect(await response.text()).toContain("1,2026-12-01,Bought,INFY,ID1,10,100.00,1000.00,");
+    expect(await load()).toMatchObject({ hasUnexportedChanges: true });
+  });
+});
+
+describe("importing", () => {
+  it("shows what both files hold and changes nothing until confirmed", async () => {
+    start();
+    await submitEntry("new", TRADES, "?kind=trades");
+    const bytes = await (await exportFile()).arrayBuffer();
+    await submitEntry("1", await withShownVersion("1", [["intent", "delete"]]));
+
+    expect(await loadImport()).toEqual({ current: { entryCount: 0, latestDate: null } });
+    expect(await submitImport(bytes)).toMatchObject({ incoming: { entryCount: 1, latestDate: "2026-12-01" } });
+    expect(await load()).toMatchObject({ entries: [] });
+
+    expect(await importFile(bytes)).toMatchObject({ imported: { setAside: expect.stringContaining("-replaced-") } });
+    expect(await load()).toMatchObject({ entries: [{ id: 1 }], cashPaise: -100_105 });
+  });
+
+  it("asks again when the confirmed file isn't the one it showed", async () => {
+    start();
+    const bytes = await (await exportFile()).arrayBuffer();
+    await submitEntry("new", TRADES, "?kind=trades");
+
+    expect(await submitImport(bytes, { confirmedSha256: "of another file" })).toHaveProperty("incoming");
+    expect(await load()).toMatchObject({ entries: [{ id: 1 }] });
+  });
+
+  it("starts a Portfolio from a file where there is none", async () => {
+    start();
+    const bytes = await (await exportFile()).arrayBuffer();
+    rmSync(file);
+
+    expect(await loadImport()).toEqual({ current: null });
+    expect(await importFile(bytes)).toEqual({ imported: { setAside: null } });
+    expect(await load()).toMatchObject({ entries: [] });
+  });
+
+  it("keeps an entry page opened before the import from changing the entry that now has its number", async () => {
+    start();
+    await submitEntry("new", TRADES, "?kind=trades");
+    const bytes = await (await exportFile()).arrayBuffer();
+    rmSync(file);
+    start();
+    await submitEntry("new", [["date", "2026-12-05"], ["direction", "added"], ["amount", "5"]], "?kind=cash");
+    const edit = await withShownVersion("1", [["date", "2026-12-05"], ["direction", "added"], ["amount", "6"]]);
+    const deletion = await withShownVersion("1", [["intent", "delete"]]);
+
+    await importFile(bytes);
+
+    for (const fields of [edit, deletion]) {
+      expect(await submitEntry("1", fields)).toMatchObject({ init: { status: 409 } });
+    }
+    expect(await load()).toMatchObject({ entries: [{ id: 1, content: { kind: "trades" } }], cashPaise: -100_105 });
+  });
+
+  it("explains a refused file, and one that wasn't chosen", async () => {
+    start();
+    expect(await submitImport("Date,What")).toMatchObject({
+      data: { error: "That file is not a Portfolio file" },
+      init: { status: 400 },
+    });
+    expect(await submitImport(null)).toMatchObject({ data: { error: "Choose a file" }, init: { status: 400 } });
   });
 });

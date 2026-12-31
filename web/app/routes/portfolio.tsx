@@ -1,5 +1,7 @@
 import { Form, Link, redirect } from "react-router";
+import { localDateAndTime } from "../dates";
 import { EntryDescription } from "../EntryDescription";
+import { ExportButton } from "../ExportButton";
 import { formatDay, formatQuantity } from "../format";
 import { formatPaise } from "../money";
 import { cashChangePaise, workOutPortfolio } from "../portfolio";
@@ -17,10 +19,25 @@ export function loader() {
     const entries = portfolio.entries();
     const { cashPaise, held, cashByDate } = workOutPortfolio(entries.map((e) => e.content));
     entries.sort((a, b) => b.content.date.localeCompare(a.content.date) || b.id - a.id);
-    return { missingFile: null, entries, cashPaise, held, cashByDate };
+    const { lastExportedAt, hasUnexportedChanges } = portfolio.exportState();
+    return {
+      missingFile: null,
+      entries,
+      cashPaise,
+      held,
+      cashByDate,
+      lastExportedText: lastExportedAt && formatLocalTime(lastExportedAt),
+      hasUnexportedChanges,
+    };
   } finally {
     portfolio.close();
   }
+}
+
+/** On the server, so that the page doesn't depend on the browser's time zone. */
+function formatLocalTime(timestamp: string): string {
+  const { date, time } = localDateAndTime(new Date(timestamp));
+  return `${formatDay(date)}, ${time}`;
 }
 
 export function action() {
@@ -40,7 +57,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
 
 export default function PortfolioPage({ loaderData }: Route.ComponentProps) {
   if (loaderData.missingFile !== null) return <StartPortfolio file={loaderData.missingFile} />;
-  const { entries, cashPaise, held, cashByDate } = loaderData;
+  const { entries, cashPaise, held, cashByDate, lastExportedText, hasUnexportedChanges } = loaderData;
 
   return (
     <main className="page">
@@ -57,6 +74,7 @@ export default function PortfolioPage({ loaderData }: Route.ComponentProps) {
         <Link to="/portfolio/entries/new?kind=cash">cash added or taken out</Link> ·{" "}
         <Link to="/portfolio/entries/new?kind=charge">another charge</Link>
       </p>
+      <Backup lastExportedText={lastExportedText} hasUnexportedChanges={hasUnexportedChanges} />
       {held.length > 0 && (
         <>
           <h2>Held</h2>
@@ -95,11 +113,39 @@ function StartPortfolio({ file }: { file: string }) {
       <p>
         There is no file at <code>{file}</code>.
       </p>
-      <p>If you already have a Portfolio, put its file back there. A new one starts empty.</p>
+      <p>
+        If you already have a Portfolio, <Link to="/portfolio/import">import its file</Link> or put it back there. A new
+        one starts empty.
+      </p>
       <Form method="post">
         <button type="submit">Start a new Portfolio</button>
       </Form>
     </main>
+  );
+}
+
+function Backup({ lastExportedText, hasUnexportedChanges }: { lastExportedText: string | null; hasUnexportedChanges: boolean }) {
+  return (
+    <>
+      {hasUnexportedChanges && (
+        <p className={styles.warning} role="alert">
+          {lastExportedText === null
+            ? "This Portfolio has never been exported, so there is no backup of it."
+            : `Entries have been added, changed or deleted since the last export on ${lastExportedText}.`}{" "}
+          Export it and keep the file somewhere safe, such as Google Drive.
+        </p>
+      )}
+      <div className={styles.backup}>
+        <ExportButton />
+        <a href="/portfolio/entries.csv" download>
+          Export as CSV
+        </a>
+        <Link to="/portfolio/import">Import</Link>
+        <span className={styles.lastExported}>
+          {lastExportedText === null ? "Never exported" : `Last exported ${lastExportedText}`}
+        </span>
+      </div>
+    </>
   );
 }
 

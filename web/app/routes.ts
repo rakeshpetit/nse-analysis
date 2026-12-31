@@ -8,5 +8,8 @@ export default [
   route("screens/:slug/backtest", "routes/backtest.tsx"),
   route("market-health", "routes/market-health.tsx"),
   route("portfolio", "routes/portfolio.tsx"),
+  route("portfolio/export", "routes/portfolio-export.ts"),
+  route("portfolio/entries.csv", "routes/portfolio-csv.ts"),
+  route("portfolio/import", "routes/portfolio-import.tsx"),
   route("portfolio/entries/:id", "routes/portfolio-entry.tsx"),
 ] satisfies RouteConfig;

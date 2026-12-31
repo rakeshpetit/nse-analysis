@@ -20,8 +20,8 @@ function parseDecimal(text: string, decimals: number): number | null {
 }
 
 function decimalText(units: number, decimals: number): string {
-  const digits = String(units).padStart(decimals + 1, "0");
-  return `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`;
+  const digits = String(Math.abs(units)).padStart(decimals + 1, "0");
+  return `${units < 0 ? "-" : ""}${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`;
 }
 
 /** Rupees as typed, e.g. `1,23,456.50`, in paise; null unless it is a plain amount of zero or more. */
