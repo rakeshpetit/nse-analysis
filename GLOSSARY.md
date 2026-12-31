@@ -173,7 +173,7 @@ A simulation of trading one Screen between any two past dates with a starting su
 _Avoid_: strategy, simulation (alone), paper trading
 
 **Strategy**:
-A complete rule for running a portfolio: a Screen, the number of Holdings to aim for, what sells them, and when to hold cash instead. A Backtest tests a Strategy over one period.
+A complete rule for running a portfolio: a Screen, the number of Holdings to aim for, what sells them, and when to hold cash instead. A Backtest tests a Strategy over one period, and a Portfolio follows one with real money.
 _Avoid_: Screen (that only picks and ranks Securities), Backtest (that is one test of it), model portfolio
 
 **Drawdown**:
@@ -181,15 +181,15 @@ How far a portfolio's or index's value is below its highest value so far, as a p
 _Avoid_: worst fall, loss (which is measured from the money put in), Distance from 52-week High (that is one Security's)
 
 **Holding**:
-A Security a Backtest owns on a given day, with its quantity and buy price.
+A Security a Backtest or a Portfolio owns on a given day, with its quantity and buy price.
 _Avoid_: position, pick, constituent
 
 **Rebalance**:
-A Backtest's monthly round of trades, on the first Trading Day of the month, using the Screen Result of the Trading Day before. It sells the Holdings past the Exit Rank or an Exit Limit, and those that left the Universe, and buys the best ranked Securities not already held. It makes a Trim to any Holding above the Trim Limit, and never tops one up. A sale that can't be made that day is made, and its replacement bought, on the first later Trading Day it can be. A Holding that has stopped trading for good is sold at its last close.
+A monthly round of trades in a Backtest or a Portfolio, on the first Trading Day of the month, using the Screen Result of the Trading Day before. It sells the Holdings past the Exit Rank or an Exit Limit, and those that left the Universe, and buys the best ranked Securities not already held. It makes a Trim to any Holding above the Trim Limit, and never tops one up. A sale that can't be made that day is made, and its replacement bought, on the first later Trading Day it can be. A Holding that has stopped trading for good is sold at its last close. In a Portfolio the trades are made by hand from a Rebalance Plan, so they can differ from these rules.
 _Avoid_: reset to equal weights, reshuffle
 
 **Exit Rank**:
-The lowest rank a Holding may have and still be kept at a Rebalance. A Holding that is not in the Screen Result is given the rank its Factor would take there, and one that traded but has no Factor to rank by is sold. It is always a larger number than the number of Holdings the Backtest aims for. A Backtest can have no Exit Rank, and then never sells on rank.
+The lowest rank a Holding may have and still be kept at a Rebalance. A Holding that is not in the Screen Result is given the rank its Factor would take there, and one that traded but has no Factor to rank by is sold. It is always a larger number than the number of Holdings the Strategy aims for. A Strategy can have no Exit Rank, and then never sells on rank.
 _Avoid_: rank threshold, cutoff, stop loss
 
 **Exit Limit**:
@@ -197,7 +197,7 @@ A limit on one of a Holding's values, such as its Volatility, Circuit Hits or cl
 _Avoid_: exit filter, sell rule, stop loss
 
 **Trim Limit**:
-The largest percentage of a Backtest's value that one Holding may be after a Rebalance. A Backtest can have none, and then never trims.
+The largest percentage of a Backtest's or Portfolio's value that one Holding may be after a Rebalance. A Strategy can have none, and then never trims.
 _Avoid_: Exit Limit (which sells the whole Holding), position limit, cap
 
 **Trim**:
@@ -207,3 +207,13 @@ _Avoid_: exit, partial exit, reset to equal weights
 **Locked Day**:
 A Trading Day on which a Security traded at one price all day, above or below its previous close. A Backtest can't buy a Security locked above it or sell one locked below it.
 _Avoid_: Circuit Hit (which only needs the close to be at the limit), frozen, halted
+
+## Real money
+
+**Portfolio**:
+Real money following one Strategy, with everything that has happened to it: each purchase, sale, cost and movement of cash. Its Holdings may share a demat account with shares that aren't part of it.
+_Avoid_: Backtest (which is simulated), account, demat
+
+**Rebalance Plan**:
+The sales, Trims and purchases a Portfolio's Strategy calls for at one Rebalance, worked out from the Holdings and cash the Portfolio really has. It is kept as it was shown, so what was done can be compared with it.
+_Avoid_: orders (nothing is sent to a broker), recommendations, signals

@@ -30,3 +30,9 @@ Issues for the front-end in `web/`. Conventions are in [../README.md](../README.
 | 0055 | [Choose the time period a Screen ranks by](0055-choose-the-ranking-window.md) | AFK  | 0054       |
 | 0056 | [Find a Strategy that works outside a bull market](0056-strategy-with-a-risk-dial.md) | HITL | –          |
 | 0057 | [Trim a Holding that grows past a limit](0057-trim-oversized-holdings.md) | AFK  | –          |
+| 0058 | [Record a Portfolio's transactions and cash](0058-record-portfolio-transactions.md) | AFK  | –          |
+| 0059 | [Import, export and back up the Portfolio](0059-import-and-export-the-portfolio.md) | AFK  | 0058       |
+| 0060 | [Show a Portfolio's Holdings and performance](0060-portfolio-holdings-and-performance.md) | AFK  | 0058       |
+| 0061 | [Record Corporate Actions and dividends in a Portfolio](0061-portfolio-corporate-actions-and-dividends.md) | AFK  | 0060       |
+| 0062 | [Show realised gains by financial year](0062-portfolio-realised-gains-by-year.md) | AFK  | 0061       |
+| 0063 | [Show a Portfolio's monthly Rebalance Plan](0063-rebalance-plan.md) | HITL | 0056, 0061 |
