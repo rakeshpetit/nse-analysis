@@ -493,6 +493,15 @@ export async function portfolioMarket(
   };
 }
 
+/** The unadjusted close of every Security that traded on a day. */
+export async function closesOn(db: Db, day: string): Promise<Map<string, number>> {
+  const { rows } = await db.query<{ securityId: string; close: number }>(
+    `SELECT security_id AS "securityId", close::float8 AS close FROM core.daily_bar WHERE trade_date = $1`,
+    [day],
+  );
+  return new Map(rows.map(({ securityId, close }) => [securityId, close]));
+}
+
 /** Those that have gone ex by the latest Trading Day: until then a Holding's close goes with its old quantity. */
 export async function corporateActions(db: Db, securityIds: string[]): Promise<CorporateAction[]> {
   const { rows } = await db.query<Omit<CorporateAction, "shareRatio"> & { after: number | null; before: number | null }>(

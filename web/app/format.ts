@@ -1,3 +1,5 @@
+import { localDateAndTime } from "./dates";
+
 const crore = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
 const price = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -76,4 +78,10 @@ export function formatRatio(value: number | null): string {
 
 export function formatPositiveDays(value: number | null): string {
   return value === null ? "–" : `${value.toFixed(1)}%`;
+}
+
+/** A moment on this machine's clock, so call it on the server: `12 Nov 2026, 18:30`. */
+export function formatLocalTime(timestamp: string): string {
+  const { date, time } = localDateAndTime(new Date(timestamp));
+  return `${formatDay(date)}, ${time}`;
 }

@@ -215,5 +215,5 @@ Real money following one Strategy, with everything that has happened to it: each
 _Avoid_: Backtest (which is simulated), account, demat
 
 **Rebalance Plan**:
-The sales, Trims and purchases a Portfolio's Strategy calls for at one Rebalance, worked out from the Holdings and cash the Portfolio really has. It is kept as it was shown, so what was done can be compared with it.
+The sales, Trims and purchases a Portfolio's Strategy calls for at one Rebalance, worked out from the Holdings and cash the Portfolio really has. It is kept as it was shown, so what was done can be compared with it. Between Rebalances, a smaller plan can be made that judges no Holding: it repeats the sales still waiting and buys for the empty places.
 _Avoid_: orders (nothing is sent to a broker), recommendations, signals

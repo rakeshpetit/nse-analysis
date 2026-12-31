@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: HITL
 blocked_by: ["0056", "0061"]
 ---
@@ -24,9 +24,21 @@ Tell the user what their Strategy calls for each month, and keep a record of wha
 - The next few ranked Securities are listed too, for when one can't be bought.
 - Money added waits as cash for an empty place, as in a Backtest, and idle cash is shown. Existing Holdings aren't topped up. Money taken out uses cash first, and the user chooses what to sell if that isn't enough.
 
-### To decide: when the month ends
+### When the month ends
 
-The repo has no calendar of upcoming market holidays, so the app can't tell that today is the month's last Trading Day, or that the latest data is a day behind. The simplest answer is for the user to say when to make the plan, with the date of its data always shown. The user has not decided yet.
+The repo has no calendar of upcoming market holidays, so the app can't tell that today is the month's last Trading Day, or that the latest data is a day behind. Decided with the user on 31 Dec 2026: they press a button to make a plan, and the date of its data is always shown. The page warns when the data is older than the last weekday whose market hours are over, or when the month has weekdays left, and says that those may be holidays.
+
+### Added while building
+
+- There are two kinds of plan. A Rebalance is the monthly one. One for empty places, between Rebalances, judges no Holding: it repeats the sales still waiting and buys for the empty places. It is for a sale made late, or a first purchase that wasn't finished.
+- "Won't do" beside a sale stops it waiting. Beside a purchase or a next ranked Security, it brings in the next ranked Security.
+- A Holding that didn't trade on the day of the data can still be on the list of sales, but the purchases don't count on its money or its place. This includes one that stopped trading for good, which a Backtest sells at its last close: that money may never come.
+- A link with a setting the app doesn't know is refused, since a Backtest ignores it.
+
+### Limits
+
+- A plan can't know about Locked Days, or a split or bonus with its ex-date on the morning of the trades. Check the quantity against the price before ordering.
+- Once there are newer prices, the purchases left are no longer worked out from an old plan. Make a new one.
 
 ### Afterwards
 
@@ -37,13 +49,13 @@ The repo has no calendar of upcoming market holidays, so the app can't tell that
 
 ## Acceptance criteria
 
-- [ ] The user has chosen a Strategy (#0056)
-- [ ] The user has decided how the app knows when to make the plan, and the plan shows the date of its data
-- [ ] With the same Holdings, cash and prices, and no cash held back, the plan matches what the Backtest does that day
-- [ ] Backtests give the same results as before
-- [ ] Tests cover a first purchase, a sale with its replacement, a Trim, a sale still waiting from last month, a skipped purchase and added money with no empty place
-- [ ] A saved plan doesn't change when the ranks behind it do
-- [ ] Changing a default in code doesn't change a saved Strategy
+- [x] The user has chosen a Strategy (#0056)
+- [x] The user has decided how the app knows when to make the plan, and the plan shows the date of its data
+- [x] With the same Holdings, cash and prices, and no cash held back, the plan matches what the Backtest does that day, except for a Holding that stopped trading for good (see above). Also checked on real data with the chosen Strategy: all 27 Rebalances since January 2023 that had no Locked Day, change of quantity, late sale or stopped Holding match
+- [x] Backtests give the same results as before
+- [x] Tests cover a first purchase, a sale with its replacement, a Trim, a sale still waiting from last month, a skipped purchase and added money with no empty place
+- [x] A saved plan doesn't change when the ranks behind it do
+- [x] Changing a default in code doesn't change a saved Strategy
 
 ## Out of scope
 

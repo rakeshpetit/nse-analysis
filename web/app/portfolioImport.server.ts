@@ -48,8 +48,10 @@ export function checkImport(bytes: Uint8Array): ReadableImport | { refusal: stri
       using portfolio = openPortfolioFile(file)!;
       const copy = portfolio.checkedCopy();
       return namingDamage(file, () => {
-        // Read here so that a file without its table of exports is refused.
+        // Read here so that a file without one of its tables is refused.
         portfolio.exportState();
+        portfolio.strategies();
+        portfolio.plans();
         if (!entriesMakeSense(portfolio)) throw new PortfolioFileError(file, "has entries that make no sense");
         return { bytes: copy, summary: summarise(portfolio) };
       });

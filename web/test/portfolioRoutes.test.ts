@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "../app/data.server";
-import { ENTRY_VERSION_COUNT_HEADER } from "../app/portfolioExport";
+import { SAVED_ROW_COUNT_HEADER } from "../app/portfolioExport";
 import * as home from "../app/routes/home";
 import * as portfolio from "../app/routes/portfolio";
 import * as portfolioCsvRoute from "../app/routes/portfolio-csv";
@@ -12,7 +12,9 @@ import * as portfolioExport from "../app/routes/portfolio-export";
 import * as portfolioGains from "../app/routes/portfolio-gains";
 import * as portfolioGainsCsv from "../app/routes/portfolio-gains-csv";
 import * as portfolioImport from "../app/routes/portfolio-import";
-import { createTestDb, seedBar, seedBenchmarkClose, seedCorporateAction, seedSymbolHistory, type TestDb } from "./testDb";
+import * as portfolioPlan from "../app/routes/portfolio-plan";
+import * as portfolioPlans from "../app/routes/portfolio-plans";
+import { createTestDb, seedBar, seedBenchmarkClose, seedCorporateAction, seedFactor, seedSymbolHistory, type TestDb } from "./testDb";
 
 let t: TestDb;
 const originalEnv = { DATABASE_URL: process.env.DATABASE_URL, PORTFOLIO_FILE: process.env.PORTFOLIO_FILE };
@@ -52,13 +54,13 @@ const submitEntry = (id: string, fields: [string, string][], search = "") =>
   portfolioEntry.action(requestArgs(`/portfolio/entries/${id}${search}`, { id }, fields));
 
 const downloadFile = () => portfolioExport.loader();
-function confirmDownload(entryVersionCount: string | null) {
-  const fields: [string, string][] = entryVersionCount === null ? [] : [["entryVersionCount", entryVersionCount]];
+function confirmDownload(savedRowCount: string | null) {
+  const fields: [string, string][] = savedRowCount === null ? [] : [["savedRowCount", savedRowCount]];
   return portfolioExport.action(requestArgs("/portfolio/export", {}, fields));
 }
 async function exportFile() {
   const response = await downloadFile();
-  await confirmDownload(response.headers.get(ENTRY_VERSION_COUNT_HEADER));
+  await confirmDownload(response.headers.get(SAVED_ROW_COUNT_HEADER));
   return response;
 }
 const downloadCsv = () => portfolioCsvRoute.loader();
@@ -460,5 +462,111 @@ describe("importing", () => {
       init: { status: 400 },
     });
     expect(await submitImport(null)).toMatchObject({ data: { error: "Choose a file" }, init: { status: 400 } });
+  });
+});
+
+describe("Rebalance Plans", () => {
+  const LINK = "http://localhost/screens/low-volatility/backtest?stocks=2&exitRank=3";
+  const loadPlans = () => portfolioPlans.loader();
+  const submitPlans = (fields: Record<string, string>) =>
+    portfolioPlans.action(requestArgs("/portfolio/plans", {}, Object.entries(fields)));
+  const loadPlan = (id: string) => portfolioPlan.loader(requestArgs(`/portfolio/plans/${id}`, { id }));
+  const answer = (id: string, fields: Record<string, string>) =>
+    portfolioPlan.action(requestArgs(`/portfolio/plans/${id}`, { id }, Object.entries(fields)));
+  const enterTrades = (date: string, ...rows: [string, string, string, string][]) =>
+    submitEntry(
+      "new",
+      [
+        ["date", date],
+        ...rows.flatMap(([side, symbol, quantity, price]): [string, string][] => [
+          ["side", side], ["symbol", symbol], ["quantity", quantity], ["price", price],
+        ]),
+      ],
+      "?kind=trades",
+    );
+  const day = async (date: string, volatility: Record<string, number>) => {
+    for (const [id, value] of Object.entries(volatility)) {
+      await seedBar(t.writer, { id, date, close: 100 });
+      await seedFactor(t.writer, { id, date, volatility: value });
+    }
+  };
+
+  // After the other tests, as these prices are later than theirs.
+  beforeAll(async () => {
+    for (const id of ["PA", "PB", "PC", "PD"]) await seedSymbolHistory(t.writer, id, [{ symbol: id }]);
+    await day("2026-12-30", { PA: 10, PB: 11, PC: 12, PD: 13 });
+  });
+
+  it("needs a Portfolio, a Strategy and a plan that exists", async () => {
+    delete process.env.PORTFOLIO_FILE;
+    await expect(loadPlans()).rejects.toMatchObject({ init: { status: 404 } });
+    process.env.PORTFOLIO_FILE = file;
+    start();
+    expect(await submitPlans({ intent: "makePlan", scope: "rebalance" })).toMatchObject({ init: { status: 400 } });
+    await expect(loadPlan("1")).rejects.toMatchObject({ init: { status: 404 } });
+    await expect(loadPlan("x")).rejects.toMatchObject({ init: { status: 404 } });
+  });
+
+  it("explains a Strategy it can't take", async () => {
+    start();
+    const setStrategy = (link: string, effectiveFrom: string) => submitPlans({ intent: "setStrategy", link, effectiveFrom });
+    expect(await setStrategy("nonsense", "2026-12-01")).toMatchObject({ init: { status: 400 } });
+    expect(await setStrategy(LINK, "2999-01-01")).toMatchObject({ init: { status: 400 } });
+    expect(await loadPlans()).toMatchObject({ strategies: [] });
+  });
+
+  it("goes from a first purchase to a Rebalance, comparing each plan with the trades entered", async () => {
+    start();
+    await submitEntry("new", [["date", "2026-12-01"], ["direction", "added"], ["amount", "10000"]], "?kind=cash");
+    expect(await submitPlans({ intent: "setStrategy", link: LINK, effectiveFrom: "2026-12-01" })).toMatchObject({ status: 302 });
+    expect(await loadPlans()).toMatchObject({ dataDay: "2026-12-30", strategies: [{ effectiveFrom: "2026-12-01" }] });
+
+    const made = (await submitPlans({ intent: "makePlan", scope: "rebalance" })) as Response;
+    expect(made.headers.get("Location")).toBe("/portfolio/plans/1");
+    const first = await loadPlan("1");
+    expect(first.plan).toMatchObject({
+      isFirstPurchase: true,
+      dataDay: "2026-12-30",
+      sales: [],
+      purchases: [{ symbol: "PA", quantity: 49 }, { symbol: "PB", quantity: 49 }],
+      nextRanked: [{ symbol: "PC" }, { symbol: "PD" }],
+    });
+
+    // PB can't be bought, so PC takes its place.
+    await answer("1", { key: "buy:PB", reason: "locked", isNotDoing: "on" });
+    expect((await loadPlan("1")).purchasesNow!.purchases.map((p) => p.symbol)).toEqual(["PA", "PC"]);
+    await answer("1", { key: "buy:PC", reason: "", isNotDoing: "on" });
+    expect((await loadPlan("1")).purchasesNow!.purchases.map((p) => p.symbol)).toEqual(["PA", "PD"]);
+    await answer("1", { key: "buy:PC", reason: "" });
+    await enterTrades("2026-12-31", ["buy", "PA", "49", "100"], ["buy", "PC", "49", "100"]);
+    expect(await loadPlan("1")).toMatchObject({
+      compared: [
+        { key: "buy:PA", isDifferent: false },
+        { key: "buy:PB", entered: null },
+        { key: "buy:PC", planned: 0, entered: { quantity: 49 } },
+        { key: "buy:PD", planned: 0, entered: null, canSkip: true },
+      ],
+      purchasesNow: { purchases: [] },
+    });
+    expect((await loadPlan("1")).answers.get("buy:PB")).toEqual({ reason: "locked", isNotDoing: true });
+
+    await day("2026-12-31", { PA: 40, PB: 11, PC: 12, PD: 13 });
+    await submitPlans({ intent: "makePlan", scope: "rebalance" });
+    expect(await loadPlan("2")).toMatchObject({
+      plan: { sales: [{ symbol: "PA", quantity: 49, reason: "rank 4" }], purchases: [{ symbol: "PB" }] },
+      salesWaiting: [{ symbol: "PA" }],
+      compared: [{ key: "sell:PA", entered: null }, { key: "buy:PB", entered: null }, { key: "buy:PD", planned: 0 }],
+    });
+    expect(await loadPlans()).toMatchObject({ salesWaiting: [{ symbol: "PA" }] });
+
+    // Later data puts PA back on top, which changes neither plan.
+    const before = [(await loadPlan("1")).plan, (await loadPlan("2")).plan];
+    await t.writer.query("UPDATE adjusted.screen_factor SET volatility_1y = 1 WHERE security_id = 'PA'");
+    expect([(await loadPlan("1")).plan, (await loadPlan("2")).plan]).toEqual(before);
+    expect((await loadPlan("1")).purchasesNow).toBeNull();
+
+    await answer("2", { key: "sell:PA", reason: "keeping it", isNotDoing: "on" });
+    expect(await loadPlans()).toMatchObject({ salesWaiting: [] });
+    expect(await answer("2", { key: "sell:NONE", reason: "" })).toMatchObject({ init: { status: 400 } });
   });
 });

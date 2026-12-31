@@ -34,3 +34,25 @@ export function localFileStamp(at: Date): string {
   const { date, time } = localDateAndTime(at);
   return `${date}-${time.replace(":", "")}`;
 }
+
+const IST_OFFSET_MS = 5.5 * 3_600_000;
+/** NSE closes at 15:30. */
+const MARKET_IS_CLOSED_FROM_HOUR = 16;
+
+const isWeekend = (date: Date) => date.getUTCDay() === 0 || date.getUTCDay() === 6;
+
+/** The last weekday whose market hours are over. It may have been a holiday. */
+export function lastFinishedWeekday(now: Date): string {
+  const inIndia = new Date(now.getTime() + IST_OFFSET_MS);
+  if (inIndia.getUTCHours() < MARKET_IS_CLOSED_FROM_HOUR) inIndia.setUTCDate(inIndia.getUTCDate() - 1);
+  while (isWeekend(inIndia)) inIndia.setUTCDate(inIndia.getUTCDate() - 1);
+  return inIndia.toISOString().slice(0, 10);
+}
+
+export function hasLaterWeekdayInMonth(date: string): boolean {
+  const next = new Date(`${date}T00:00:00Z`);
+  const month = next.getUTCMonth();
+  do next.setUTCDate(next.getUTCDate() + 1);
+  while (isWeekend(next));
+  return next.getUTCMonth() === month;
+}

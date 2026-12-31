@@ -29,9 +29,12 @@ export PORTFOLIO_FILE="$(git rev-parse --show-toplevel)/portfolio/portfolio.sqli
 - With no file at the path, the page offers to start a new Portfolio and creates nothing until asked.
 - `portfolio/` is gitignored and outside the Docker image, so nothing backs it up, and `git clean -fdx` deletes it.
 - **Export** downloads a complete, dated copy to keep in Google Drive. The page warns when an entry has been added, changed
-  or deleted since. An export counts once the browser has the whole file. The file itself records its exports, so an imported copy counts as backed up.
+  or deleted since, or a Strategy or Rebalance Plan saved. An export counts once the browser has the whole file. The file itself records its exports, so an imported copy counts as backed up.
 - **Import** (`/portfolio/import`) replaces the whole Portfolio, even one that is damaged. The replaced file stays in the same
   directory as `portfolio-replaced-<date>-<time>.sqlite`; delete it yourself when you no longer need it.
+- **Rebalance Plans** (`/portfolio/plans`) say what the Strategy calls for each month. Paste a Backtest link to set the Strategy,
+  then make a plan after `yarn daily` on the month's last Trading Day. The app has no holiday calendar, so you say when: it shows
+  the date of its data, and warns when a weekday is missing or left in the month. Nothing is sent to a broker.
 - **Export as CSV** is for a spreadsheet and can't be imported: one row for each trade, with its share of the day's charges, and
   one for each other entry. Its last column adds up to the cash, which dividends are not in. It leaves out deleted entries and earlier versions.
 - Names and export times use the clock of the machine running the app.
@@ -67,6 +70,8 @@ they share then makes `yarn test` fail (`node_modules/.bin/vitest --clearCache` 
 - `app/routes/portfolio.tsx` and `portfolio-entry.tsx`: `/portfolio` shows a Portfolio's value, profit, costs, Holdings, past sales and every entry; `/portfolio/entries/new?kind=trades` (or another of `ENTRY_KINDS` in `app/portfolioForm.ts`) and `/portfolio/entries/:id` add, edit and delete one ([#0058](../issues/web/0058-record-portfolio-transactions.md)). They open the file through `app/portfolioAccess.server.ts`, which makes them a 404 without `PORTFOLIO_FILE`.
 - `app/routes/portfolio-import.tsx`, `portfolio-export.ts` and `portfolio-csv.ts`: import, export and the CSV ([#0059](../issues/web/0059-import-and-export-the-portfolio.md)). `app/portfolioImport.server.ts` checks a file and swaps it in, and `app/portfolioCsv.ts` writes the CSV.
 - `app/routes/portfolio-gains.tsx` and `portfolio-gains-csv.ts`: `/portfolio/gains` lists the sales of each financial year with their short-term and long-term gains, and `/portfolio/gains.csv` exports them ([#0062](../issues/web/0062-portfolio-realised-gains-by-year.md), which links the tax rules). The rules are in `app/realisedGains.ts`.
+- `app/routes/portfolio-plans.tsx` and `portfolio-plan.tsx`: `/portfolio/plans` sets the Strategy and makes and lists the Rebalance Plans, and `/portfolio/plans/:id` shows one as it was saved beside the trades entered since ([#0063](../issues/web/0063-rebalance-plan.md)). `app/strategy.ts` turns a Backtest link into a Strategy with every setting in full, `app/rebalancePlan.ts` makes a plan, compares it and works its purchases out again, and `app/planPreparation.server.ts` reads what a plan starts from.
+- `app/tradingRules.ts`: the rules that a Backtest and a Rebalance Plan share. Change them here, so that both change.
 - `app/portfolioFile.server.ts`: the only module that opens the Portfolio file. An entry is stored as JSON, and each edit or deletion adds a version. The file has a schema version (`user_version`), and one from an older version is upgraded when it is opened: to change the schema, add to `SCHEMA_UPGRADES`.
 - `app/pendingActions.ts`: which Corporate Actions of the Holdings are still to be recorded, from `adjusted.corporate_action` ([#0061](../issues/web/0061-portfolio-corporate-actions-and-dividends.md)). `app/CorporateActionsToCheck.tsx` shows them on `/portfolio`, to confirm, correct or dismiss. An answer is an entry like any other, so deleting a dismissal brings the suggestion back.
 - `app/portfolioPerformance.ts`: values the Holdings at the latest unadjusted closes, which `portfolioMarket` in the data-access module reads, and works out profit and returns ([#0060](../issues/web/0060-portfolio-holdings-and-performance.md)). `app/xirr.ts` solves the yearly return.

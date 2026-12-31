@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useRevalidator } from "react-router";
-import { ENTRY_VERSION_COUNT_FIELD, ENTRY_VERSION_COUNT_HEADER, EXPORT_PATH } from "./portfolioExport";
+import { SAVED_ROW_COUNT_FIELD, SAVED_ROW_COUNT_HEADER, EXPORT_PATH } from "./portfolioExport";
 import styles from "./routes/portfolio.module.css";
 
 /** Long enough for the browser to have started saving it. */
@@ -40,8 +40,8 @@ export function ExportButton() {
 async function downloadExport(): Promise<void> {
   const response = await fetch(EXPORT_PATH);
   const fileName = /filename="(.+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1];
-  const entryVersionCount = response.headers.get(ENTRY_VERSION_COUNT_HEADER);
-  if (!response.ok || !fileName || entryVersionCount === null) throw new Error("No file was sent");
+  const savedRowCount = response.headers.get(SAVED_ROW_COUNT_HEADER);
+  if (!response.ok || !fileName || savedRowCount === null) throw new Error("No file was sent");
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement("a");
   link.href = url;
@@ -51,7 +51,7 @@ async function downloadExport(): Promise<void> {
 
   const recorded = await fetch(EXPORT_PATH, {
     method: "POST",
-    body: new URLSearchParams({ [ENTRY_VERSION_COUNT_FIELD]: entryVersionCount }),
+    body: new URLSearchParams({ [SAVED_ROW_COUNT_FIELD]: savedRowCount }),
   });
   if (!recorded.ok) throw new Error("The export wasn’t recorded");
 }

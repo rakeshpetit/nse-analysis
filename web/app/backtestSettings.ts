@@ -25,6 +25,57 @@ export interface ParsedBacktestSettings {
 const parseDecimal = (text: string) => (/^\d+(\.\d+)?$/.test(text) ? Number(text) : NaN);
 const parseWhole = (text: string) => (/^\d+$/.test(text) ? Number(text) : undefined);
 
+/** An empty Exit Rank means none; elsewhere empty means the default. */
+const meansDefault = (param: BacktestParam, text: string, defaultText: string) =>
+  (text === "" && param !== "exitRank") || text === defaultText;
+
+export type RebalanceSettings = Pick<BacktestSettings, "stockCount" | "exitRank" | "trimLimit">;
+
+const TRADING_RULE_DEFAULTS = {
+  stocks: String(DEFAULT_STOCK_COUNT),
+  exitRank: String(DEFAULT_EXIT_RANK),
+  trimLimit: "",
+} satisfies Partial<Record<BacktestParam, string>>;
+type TradingRuleParam = keyof typeof TRADING_RULE_DEFAULTS;
+
+/** The settings in a Backtest's URL that aren't about its dates or money, with the defaults filled in. */
+export function rebalanceSettingsOf(searchParams: URLSearchParams): { rules: RebalanceSettings; errors: string[] } {
+  const entered: Record<TradingRuleParam, string> = { ...TRADING_RULE_DEFAULTS };
+  for (const param of Object.keys(entered) as TradingRuleParam[]) {
+    const text = searchParams.get(param)?.trim();
+    if (text !== undefined && !meansDefault(param, text, entered[param])) entered[param] = text;
+  }
+  return parseRebalanceSettings(entered);
+}
+
+/** The rules only make sense without errors. */
+function parseRebalanceSettings(entered: Record<TradingRuleParam, string>): { rules: RebalanceSettings; errors: string[] } {
+  const errors: string[] = [];
+  const stockCount = parseWhole(entered.stocks);
+  const stockCountIsValid = stockCount !== undefined && stockCount >= 1 && stockCount <= MAX_STOCK_COUNT;
+  if (!stockCountIsValid) errors.push(`The number of stocks must be a whole number from 1 to ${MAX_STOCK_COUNT}.`);
+  const exitRank = entered.exitRank === "" ? null : parseWhole(entered.exitRank);
+  if (exitRank === undefined) errors.push("The Exit Rank must be a whole number.");
+  else if (exitRank !== null && stockCountIsValid && exitRank <= stockCount) {
+    errors.push(
+      `The Exit Rank must be higher than the number of stocks (${stockCount}). Otherwise a stock could be sold and be good enough to buy again at once.`,
+    );
+  }
+  const trimLimit = entered.trimLimit === "" ? null : parseDecimal(entered.trimLimit);
+  if (trimLimit !== null) {
+    const equalShare = stockCountIsValid ? 100 / stockCount : 0;
+    if (equalShare === 100) errors.push("A Trim Limit needs at least 2 stocks.");
+    else if (!(trimLimit > equalShare && trimLimit < 100)) {
+      errors.push(
+        stockCountIsValid
+          ? `The Trim Limit must be above an equal share of the ${stockCount} stocks (${formatPercent(equalShare)}) and below 100%.`
+          : "The Trim Limit must be above zero and below 100%.",
+      );
+    }
+  }
+  return { rules: { stockCount: stockCount!, exitRank: exitRank!, trimLimit }, errors };
+}
+
 /**
  * `factorDays` are every Trading Day with Factors, oldest first. A Screen with a Market Cap limit
  * also gives the first day with Market Caps, since no Security passes its limit before that.
@@ -43,9 +94,7 @@ export function parseBacktestSettings(
   const defaults: Record<BacktestParam, string> = {
     start: firstDay,
     end: lastDay,
-    stocks: String(DEFAULT_STOCK_COUNT),
-    exitRank: String(DEFAULT_EXIT_RANK),
-    trimLimit: "",
+    ...TRADING_RULE_DEFAULTS,
     seed: String(DEFAULT_SEED),
   };
   const entered = { ...defaults };
@@ -53,8 +102,7 @@ export function parseBacktestSettings(
   for (const param of BACKTEST_PARAMS) {
     const text = searchParams.get(param)?.trim();
     if (text === undefined) continue;
-    // An empty Exit Rank means none; elsewhere empty means the default.
-    if ((text === "" && param !== "exitRank") || text === defaults[param]) redundantParams.push(param);
+    if (meansDefault(param, text, defaults[param])) redundantParams.push(param);
     else entered[param] = text;
   }
 
@@ -80,34 +128,14 @@ export function parseBacktestSettings(
     errors.push("There is no Trading Day between the start and end dates.");
   }
 
-  const stockCount = parseWhole(entered.stocks);
-  const stockCountIsValid = stockCount !== undefined && stockCount >= 1 && stockCount <= MAX_STOCK_COUNT;
-  if (!stockCountIsValid) errors.push(`The number of stocks must be a whole number from 1 to ${MAX_STOCK_COUNT}.`);
-  const exitRank = entered.exitRank === "" ? null : parseWhole(entered.exitRank);
-  if (exitRank === undefined) errors.push("The Exit Rank must be a whole number.");
-  else if (exitRank !== null && stockCountIsValid && exitRank <= stockCount) {
-    errors.push(
-      `The Exit Rank must be higher than the number of stocks (${stockCount}). Otherwise a stock could be sold and be good enough to buy again at once.`,
-    );
-  }
-  const trimLimit = entered.trimLimit === "" ? null : parseDecimal(entered.trimLimit);
-  if (trimLimit !== null) {
-    const equalShare = stockCountIsValid ? 100 / stockCount : 0;
-    if (equalShare === 100) errors.push("A Trim Limit needs at least 2 stocks.");
-    else if (!(trimLimit > equalShare && trimLimit < 100)) {
-      errors.push(
-        stockCountIsValid
-          ? `The Trim Limit must be above an equal share of the ${stockCount} stocks (${formatPercent(equalShare)}) and below 100%.`
-          : "The Trim Limit must be above zero and below 100%.",
-      );
-    }
-  }
+  const { rules, errors: ruleErrors } = parseRebalanceSettings(entered);
+  errors.push(...ruleErrors);
   const seed = parseDecimal(entered.seed);
   if (!(seed > 0 && Number.isFinite(seed))) errors.push("The seed must be an amount above zero.");
 
   const settings =
     errors.length === 0
-      ? { startDay: startDay!, endDay: endDay!, stockCount: stockCount!, exitRank: exitRank!, trimLimit, seed }
+      ? { startDay: startDay!, endDay: endDay!, ...rules, seed }
       : undefined;
   return { entered, settings, errors, tradableDays: factorDays.filter((day) => day >= firstDay), redundantParams };
 }

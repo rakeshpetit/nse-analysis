@@ -120,7 +120,7 @@ describe("importing an exported file", () => {
 
     expect(entriesOf(file)).toEqual([cash("2026-12-01", 2)]);
     const raw = new DatabaseSync(file);
-    expect(raw.prepare("PRAGMA user_version").get()).toEqual({ user_version: 3 });
+    expect(raw.prepare("PRAGMA user_version").get()).toEqual({ user_version: 4 });
     raw.close();
   });
 

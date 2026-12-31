@@ -1,13 +1,7 @@
 /** The rules are in issues/web: 0040-backtest-a-screen.md, 0047-sell-holdings-that-stopped-trading.md, 0053-optional-exit-rules.md and 0057-trim-oversized-holdings.md. */
 
-import { calendarDaysBetween } from "./dates";
 import { formatDay } from "./format";
-
-/** At a Rebalance, a Holding with no Daily Bar for more calendar days than this has stopped trading for good. */
-const STOPPED_TRADING_DAYS = 30;
-
-/** Of a share, so that floating-point noise doesn't trim a Holding that is exactly at the Trim Limit. */
-const SHARE_ROUNDING = 1e-9;
+import { choosePurchases, hasStoppedTrading, largestHoldingValue, sharesToTrim, whySell } from "./tradingRules";
 
 export interface BacktestSettings {
   /** The first and last Trading Day of the Backtest. */
@@ -268,14 +262,14 @@ export async function runBacktest(
 
   async function trade(day: string, previousDay: string, isRebalance: boolean, month: BacktestMonth) {
     const heldIds = holdings.map((h) => h.securityId);
-    const [{ ranking, pastExitLimit, standings }, opening] = await Promise.all([
+    const [rankingDay, opening] = await Promise.all([
       market.rankingDay(previousDay, heldIds),
       market.openingTrades(day),
     ]);
 
     if (isRebalance) {
       for (const holding of holdings) {
-        const standing = standings.get(holding.securityId);
+        const standing = rankingDay.standings.get(holding.securityId);
         holding.rank = standing?.rank ?? null;
         holding.entryFailure = standing ? standing.entryFailure : "didn’t trade on the ranking day";
         // Nothing new to judge it on, so a sale already waiting still is.
@@ -291,8 +285,7 @@ export async function runBacktest(
     const soldIds = new Set<string>();
     for (const holding of holdings) {
       const trading = opening.get(holding.securityId);
-      const hasStopped =
-        isRebalance && !trading && calendarDaysBetween(holding.lastTradedOn, day) > STOPPED_TRADING_DAYS;
+      const hasStopped = isRebalance && !trading && hasStoppedTrading(holding.lastTradedOn, day);
       if (holding.saleReason === null && !hasStopped) continue;
       if (!hasStopped && (!trading || trading.locked === "below")) {
         if (isRebalance) {
@@ -329,28 +322,19 @@ export async function runBacktest(
       (sum, h) => sum + h.quantity * (opening.get(h.securityId)?.open ?? h.lastClose),
       cash,
     );
-    const mostPerHolding = trimLimit === null ? Infinity : (valueAtOpen * trimLimit) / 100;
+    const mostPerHolding = largestHoldingValue(valueAtOpen, trimLimit);
     if (isRebalance) trimHoldings(day, opening, valueAtOpen, mostPerHolding, month);
 
     const emptyPlaces = stockCount - holdings.length;
     if (emptyPlaces === 0) return;
-    const placeMoney = Math.min(cash / emptyPlaces, mostPerHolding);
-    const unavailable = new Set([...soldIds, ...holdings.map((h) => h.securityId)]);
-    const skipped: Record<SkipReason, string[]> = { pastExitLimit: [], locked: [], notTraded: [], tooDear: [] };
-    const purchases: { security: RankedSecurity; rank: number; price: number; quantity: number }[] = [];
-    for (const [i, security] of ranking.entries()) {
-      if (purchases.length === emptyPlaces) break;
-      if (unavailable.has(security.securityId)) continue;
-      const trading = opening.get(security.securityId);
-      if (pastExitLimit.has(security.securityId)) skipped.pastExitLimit.push(security.symbol);
-      else if (!trading) skipped.notTraded.push(security.symbol);
-      else if (trading.locked === "above") skipped.locked.push(security.symbol);
-      else {
-        const quantity = Math.floor(placeMoney / trading.open);
-        if (quantity === 0) skipped.tooDear.push(security.symbol);
-        else purchases.push({ security, rank: i + 1, price: trading.open, quantity });
-      }
-    }
+    const { purchases, skipped } = choosePurchases({
+      rankingDay,
+      trades: opening,
+      unavailable: new Set([...soldIds, ...holdings.map((h) => h.securityId)]),
+      emptyPlaces,
+      cash,
+      mostPerHolding,
+    });
 
     const histories = await market.histories(purchases.map((p) => p.security.securityId), day, endDay);
     for (const { security, rank, price, quantity } of purchases) {
@@ -392,15 +376,14 @@ export async function runBacktest(
       if (holding.saleReason !== null) continue;
       const trading = opening.get(holding.securityId);
       const price = trading?.open ?? holding.lastClose;
-      const excess = holding.quantity - mostPerHolding / price;
-      if (excess <= SHARE_ROUNDING) continue;
+      const trim = sharesToTrim(holding.quantity, price, mostPerHolding);
+      if (!trim) continue;
       const { symbol, name, boughtOn, boughtAt } = holding;
       if (!trading || trading.locked === "below") {
         month.notes.push({ kind: "aboveTrimLimit", day, symbol, reason: trading ? "locked" : "notTraded" });
         continue;
       }
-      const wanted = Math.ceil(excess - SHARE_ROUNDING);
-      const quantity = Math.min(wanted, Math.ceil(holding.quantity) - 1);
+      const { wanted, quantity } = trim;
       if (quantity < wanted) month.notes.push({ kind: "aboveTrimLimit", day, symbol, reason: "lastShare" });
       if (quantity === 0) continue;
 
@@ -456,17 +439,6 @@ export async function runBacktest(
     profitableSalesPct: sales.length === 0 ? null : (sales.filter((s) => s.gain > 0).length * 100) / sales.length,
     months,
   };
-}
-
-/** Every rule a Holding breaks, or null when it is kept. */
-function whySell({ rank, leftUniverse, brokenExitLimits }: Standing, exitRank: number | null): string | null {
-  const reasons = [...brokenExitLimits];
-  if (exitRank !== null) {
-    if (rank === null) reasons.unshift("no value to rank by");
-    else if (rank > exitRank) reasons.unshift(`rank ${rank}`);
-  }
-  if (leftUniverse) reasons.unshift("left the Universe");
-  return reasons.length === 0 ? null : reasons.join(" · ");
 }
 
 function applyFactors(holding: Holding, previousDay: string, day: string, notes: BacktestNote[]) {

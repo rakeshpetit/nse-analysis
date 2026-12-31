@@ -5,6 +5,8 @@ import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { formatDay } from "./format";
 import { corporateActionLabel, workOutPortfolio, type EntryContent } from "./portfolio";
+import type { RebalancePlan, TradeKey } from "./rebalancePlan";
+import type { Strategy } from "./strategy";
 
 /** Marks a SQLite file as a Portfolio: "NSEP" in ASCII. */
 const APPLICATION_ID = 0x4e534550;
@@ -21,10 +23,30 @@ const SCHEMA_UPGRADES = [
    ) STRICT;`,
   `CREATE TABLE export (
      exported_at TEXT NOT NULL,
-     entry_version_count INTEGER NOT NULL -- rows of entry_version in the exported copy
+     entry_version_count INTEGER NOT NULL -- rows of every table in the exported copy, which were once only of this one
    ) STRICT;`,
   // Only new kinds of entry (#0061), which an app that doesn't know them must refuse to open.
   "",
+  `-- Rows are only ever added to these too.
+   CREATE TABLE strategy (
+     id INTEGER PRIMARY KEY,
+     effective_from TEXT NOT NULL,
+     recorded_at TEXT NOT NULL,
+     content TEXT NOT NULL CHECK (json_valid(content))
+   ) STRICT;
+   CREATE TABLE rebalance_plan (
+     id INTEGER PRIMARY KEY,
+     content TEXT NOT NULL CHECK (json_valid(content))
+   ) STRICT;
+   -- What the owner said about one trade of a plan: the last row is the current answer.
+   CREATE TABLE plan_answer (
+     id INTEGER PRIMARY KEY,
+     plan_id INTEGER NOT NULL REFERENCES rebalance_plan (id),
+     trade_key TEXT NOT NULL,
+     recorded_at TEXT NOT NULL,
+     reason TEXT NOT NULL,
+     is_not_doing INTEGER NOT NULL
+   ) STRICT;`,
 ];
 const SCHEMA_VERSION = SCHEMA_UPGRADES.length;
 
@@ -39,10 +61,30 @@ export interface EntryVersion {
   content: EntryContent | null;
 }
 
+export interface SavedStrategy {
+  id: number;
+  /** YYYY-MM-DD. */
+  effectiveFrom: string;
+  strategy: Strategy;
+}
+
+export interface PlanAnswer {
+  /** Empty when none was given. */
+  reason: string;
+  /** The planned sale or purchase won't be made. */
+  isNotDoing: boolean;
+}
+
+export interface SavedPlan {
+  id: number;
+  plan: RebalancePlan;
+  answers: Map<TradeKey, PlanAnswer>;
+}
+
 export interface ExportState {
   /** Null if it never was. */
   lastExportedAt: string | null;
-  /** Whether an entry has been added, changed or deleted since. */
+  /** Whether anything has been added, changed or deleted since. */
   hasUnexportedChanges: boolean;
 }
 
@@ -263,28 +305,90 @@ export class PortfolioFile {
     return this.#save(id, null);
   }
 
+  /** In the order they take effect, so the last is the current one. */
+  strategies(): SavedStrategy[] {
+    const rows = this.#db
+      .prepare("SELECT id, effective_from, content FROM strategy ORDER BY effective_from, id")
+      .all() as unknown as { id: number; effective_from: string; content: string }[];
+    return rows.map((row) => ({
+      id: row.id,
+      effectiveFrom: row.effective_from,
+      strategy: JSON.parse(row.content) as Strategy,
+    }));
+  }
+
+  addStrategy(effectiveFrom: string, strategy: Strategy): SaveResult {
+    return this.#write(
+      () =>
+        this.#db
+          .prepare("INSERT INTO strategy (effective_from, recorded_at, content) VALUES (?, ?, ?) RETURNING id")
+          .get(effectiveFrom, new Date().toISOString(), JSON.stringify(strategy)) as { id: number },
+    );
+  }
+
+  /** In the order they were made. */
+  plans(): SavedPlan[] {
+    const rows = this.#db.prepare("SELECT id, content FROM rebalance_plan ORDER BY id").all() as unknown as {
+      id: number;
+      content: string;
+    }[];
+    const answers = this.#db
+      .prepare("SELECT plan_id, trade_key, reason, is_not_doing FROM plan_answer ORDER BY id")
+      .all() as unknown as { plan_id: number; trade_key: TradeKey; reason: string; is_not_doing: number }[];
+    return rows.map(({ id, content }) => ({
+      id,
+      plan: JSON.parse(content) as RebalancePlan,
+      answers: new Map(
+        answers
+          .filter((a) => a.plan_id === id)
+          .map((a) => [a.trade_key, { reason: a.reason, isNotDoing: a.is_not_doing === 1 }]),
+      ),
+    }));
+  }
+
+  addPlan(plan: RebalancePlan): SaveResult {
+    return this.#write(
+      () =>
+        this.#db.prepare("INSERT INTO rebalance_plan (content) VALUES (?) RETURNING id").get(JSON.stringify(plan)) as {
+          id: number;
+        },
+    );
+  }
+
+  answerPlan(planId: number, key: TradeKey, { reason, isNotDoing }: PlanAnswer): SaveResult {
+    return this.#write(
+      () =>
+        this.#db
+          .prepare(
+            `INSERT INTO plan_answer (plan_id, trade_key, recorded_at, reason, is_not_doing)
+             VALUES (?, ?, ?, ?, ?) RETURNING id`,
+          )
+          .get(planId, key, new Date().toISOString(), reason, isNotDoing ? 1 : 0) as { id: number },
+    );
+  }
+
   exportState(): ExportState {
     const last = this.#db
       .prepare("SELECT exported_at, entry_version_count FROM export ORDER BY rowid DESC LIMIT 1")
       .get() as { exported_at: string; entry_version_count: number } | undefined;
     return {
       lastExportedAt: last?.exported_at ?? null,
-      hasUnexportedChanges: this.#entryVersionCount() > (last?.entry_version_count ?? 0),
+      hasUnexportedChanges: this.#savedRowCount() > (last?.entry_version_count ?? 0),
     };
   }
 
   /** A complete copy, which says it was exported. This file only says so after `recordExport`, once the copy is safely away. */
-  exportCopy(now: Date): { bytes: Uint8Array<ArrayBuffer>; entryVersionCount: number } {
+  exportCopy(now: Date): { bytes: Uint8Array<ArrayBuffer>; savedRowCount: number } {
     return inTemporaryDirectory((dir) => {
       const copyFile = path.join(dir, "export.sqlite");
       this.#copyTo(copyFile);
-      let entryVersionCount: number;
+      let savedRowCount: number;
       {
         using copy = openPortfolioFile(copyFile)!;
-        entryVersionCount = copy.#entryVersionCount();
-        copy.recordExport(now, entryVersionCount);
+        savedRowCount = copy.#savedRowCount();
+        copy.recordExport(now, savedRowCount);
       }
-      return { bytes: new Uint8Array(readFileSync(copyFile)), entryVersionCount };
+      return { bytes: new Uint8Array(readFileSync(copyFile)), savedRowCount };
     });
   }
 
@@ -305,25 +409,36 @@ export class PortfolioFile {
     this.#db.prepare("VACUUM INTO ?").run(copyFile);
   }
 
-  /** `entryVersionCount` is the exported copy's, as entries may have been added since it was made. */
-  recordExport(now: Date, entryVersionCount: number): void {
-    if (entryVersionCount > this.#entryVersionCount()) throw new Error("That export isn’t of this Portfolio");
+  /** `savedRowCount` is the exported copy's, as more may have been saved since it was made. */
+  recordExport(now: Date, savedRowCount: number): void {
+    if (savedRowCount > this.#savedRowCount()) throw new Error("That export isn’t of this Portfolio");
     this.#db
       .prepare("INSERT INTO export (exported_at, entry_version_count) VALUES (?, ?)")
-      .run(now.toISOString(), entryVersionCount);
+      .run(now.toISOString(), savedRowCount);
   }
 
-  #entryVersionCount(): number {
-    const { count } = this.#db.prepare("SELECT count(*) AS count FROM entry_version").get() as { count: number };
+  #savedRowCount(): number {
+    const { count } = this.#db
+      .prepare(
+        `SELECT (SELECT count(*) FROM entry_version) + (SELECT count(*) FROM strategy)
+              + (SELECT count(*) FROM rebalance_plan) + (SELECT count(*) FROM plan_answer) AS count`,
+      )
+      .get() as { count: number };
     return count;
   }
 
-  #save(existingId: number | null, content: EntryContent | null): SaveResult {
+  #write(insert: () => SaveResult): SaveResult {
     return inTransaction(this.#db, () => {
       // An import has replaced the file since it was opened, so this would be saved in the one set aside.
       if (inodeOf(this.#file) !== this.#inode) {
         return { refusal: "Another Portfolio was imported just now, so this wasn’t saved" };
       }
+      return insert();
+    });
+  }
+
+  #save(existingId: number | null, content: EntryContent | null): SaveResult {
+    return this.#write(() => {
       if (existingId !== null && !this.entry(existingId)) throw new Error(`No entry ${existingId}`);
       const others = this.entries().filter((e) => e.id !== existingId);
       const refusal = refusalOf([...others.map((e) => e.content), ...(content ? [content] : [])]);

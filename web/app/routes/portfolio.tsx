@@ -1,9 +1,8 @@
 import { Form, Link, redirect } from "react-router";
 import { corporateActions, getDb, portfolioMarket } from "../data.server";
-import { localDateAndTime } from "../dates";
 import { EntryDescription } from "../EntryDescription";
 import { ExportButton } from "../ExportButton";
-import { formatDay, formatQuantity } from "../format";
+import { formatDay, formatLocalTime, formatQuantity } from "../format";
 import { formatPaise } from "../money";
 import { CorporateActionsToCheck } from "../CorporateActionsToCheck";
 import { pendingActions } from "../pendingActions";
@@ -48,12 +47,6 @@ export async function loader() {
   };
 }
 
-/** On the server, so that the page doesn't depend on the browser's time zone. */
-function formatLocalTime(timestamp: string): string {
-  const { date, time } = localDateAndTime(new Date(timestamp));
-  return `${formatDay(date)}, ${time}`;
-}
-
 export function action() {
   const file = requirePortfolioPath();
   try {
@@ -90,6 +83,9 @@ export default function PortfolioPage({ loaderData }: Route.ComponentProps) {
         <Link to="/portfolio/entries/new?kind=dividend">a dividend</Link> ·{" "}
         <Link to="/portfolio/entries/new?kind=shareChange">a split, bonus or consolidation</Link> ·{" "}
         <Link to="/portfolio/entries/new?kind=demerger">a demerger</Link>
+      </p>
+      <p>
+        <Link to="/portfolio/plans">Strategy and Rebalance Plans</Link>
       </p>
       <Backup lastExportedText={lastExportedText} hasUnexportedChanges={hasUnexportedChanges} />
       <PortfolioHoldings
@@ -133,7 +129,7 @@ function Backup({ lastExportedText, hasUnexportedChanges }: { lastExportedText: 
         <p className={styles.warning} role="alert">
           {lastExportedText === null
             ? "This Portfolio has never been exported, so there is no backup of it."
-            : `Entries have been added, changed or deleted since the last export on ${lastExportedText}.`}{" "}
+            : `This Portfolio has changed since the last export on ${lastExportedText}.`}{" "}
           Export it and keep the file somewhere safe, such as Google Drive.
         </p>
       )}

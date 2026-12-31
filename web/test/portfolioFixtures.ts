@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { parseTradePrice } from "../app/money";
 import type { Demerger, EntryContent, ShareChange, Trade } from "../app/portfolio";
 import type { SaveResult } from "../app/portfolioFile.server";
+import { parseStrategyLink, type Strategy } from "../app/strategy";
 
 export function trades(date: string, side: Trade["side"], quantity: number, symbol = "INFY"): EntryContent {
   return {
@@ -78,4 +79,10 @@ export function demerger(
     costMovedPctTenThousandths: received.costMovedPct * 10_000,
     fractionPaise,
   };
+}
+
+export function strategyFor(link: string): Strategy {
+  const parsed = parseStrategyLink(link);
+  if ("errors" in parsed) throw new Error(parsed.errors.join());
+  return parsed.strategy;
 }

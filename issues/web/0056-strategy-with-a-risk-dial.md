@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 type: HITL
 blocked_by: []
 ---
@@ -98,13 +98,13 @@ At 45%, the first period matches the finalist with 25 stocks and 793 trades (44.
 
 Cap 45% to buy only, 20 stocks, Exit Rank 75, monthly, and no market rule: `/screens/sharpe-momentum/backtest?maxVolatility=45&stocks=20&exitRank=75`. Expect falls of 25 to 30%. It still misses the Drawdown limit after October 2024, and was chosen with both periods in view.
 
-### The user's current leaning
+### The user's choice
 
-On 31 Dec 2026 the user leaned towards `/screens/sharpe-momentum/backtest?minAbsoluteReturn=&maxVolatility=60&maxCircuitHits=4&minMedianTurnoverCr=5&maxBelow52wHigh=&trimLimit=10&aboveMa=&exitRank=75&exitMaxVolatility=65&exitMaxBelow52wHigh=35`, but has not decided. On data to that day, beside the recommendation above:
+On 31 Dec 2026 the user chose `/screens/sharpe-momentum/backtest?minAbsoluteReturn=&maxVolatility=60&maxCircuitHits=4&minMedianTurnoverCr=5&maxBelow52wHigh=&trimLimit=10&aboveMa=&exitRank=75&exitMaxVolatility=65&exitMaxBelow52wHigh=35`. On data to that day, beside the recommendation above:
 
 | | Period | Return | DD | Trades | Largest Holding |
 | --- | --- | --- | --- | --- | --- |
-| Leaning | From Jan 2021 | 562% | 33.5% | 421 | 13.9% |
+| Choice | From Jan 2021 | 562% | 33.5% | 421 | 13.9% |
 | | Jan 2021 to Sep 2024 | 408% | 26.7% | 240 | 12.7% |
 | | From Oct 2024 | 37% | 31.9% | 190 | 14.1% |
 | | 2026 only | 32% | 13.7% | 82 | 12.0% |
@@ -115,7 +115,7 @@ On 31 Dec 2026 the user leaned towards `/screens/sharpe-momentum/backtest?minAbs
 
 - [x] The finalists are fixed before October 2024 onwards is used
 - [x] Results, limits and what didn't work are recorded here
-- [ ] The user has chosen a risk level, or none
+- [x] The user has chosen a risk level, or none
 
 ## Blocked by
 

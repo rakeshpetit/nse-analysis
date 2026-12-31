@@ -200,7 +200,7 @@ describe("a file from an older schema version", () => {
     {
       using portfolio = openPortfolioFile(file)!;
       expect(portfolio.exportState()).toEqual({ lastExportedAt: null, hasUnexportedChanges: true });
-      portfolio.recordExport(EXPORTED_AT, portfolio.exportCopy(EXPORTED_AT).entryVersionCount);
+      portfolio.recordExport(EXPORTED_AT, portfolio.exportCopy(EXPORTED_AT).savedRowCount);
     }
 
     using reopened = openPortfolioFile(file)!;
@@ -248,7 +248,7 @@ describe("exporting", () => {
     for (const change of changes) {
       change();
       expect(portfolio.exportState().hasUnexportedChanges).toBe(true);
-      portfolio.recordExport(EXPORTED_AT, portfolio.exportCopy(EXPORTED_AT).entryVersionCount);
+      portfolio.recordExport(EXPORTED_AT, portfolio.exportCopy(EXPORTED_AT).savedRowCount);
       expect(portfolio.exportState()).toEqual({
         lastExportedAt: EXPORTED_AT.toISOString(),
         hasUnexportedChanges: false,
@@ -258,11 +258,11 @@ describe("exporting", () => {
 
   it("still counts as not exported when only the copy was made, or an entry came after it", () => {
     portfolio.add(cash("2026-12-01", 100));
-    const { entryVersionCount } = portfolio.exportCopy(EXPORTED_AT);
+    const { savedRowCount } = portfolio.exportCopy(EXPORTED_AT);
     expect(portfolio.exportState()).toEqual({ lastExportedAt: null, hasUnexportedChanges: true });
 
     portfolio.add(cash("2026-12-02", 100));
-    portfolio.recordExport(EXPORTED_AT, entryVersionCount);
+    portfolio.recordExport(EXPORTED_AT, savedRowCount);
     expect(portfolio.exportState().hasUnexportedChanges).toBe(true);
   });
 

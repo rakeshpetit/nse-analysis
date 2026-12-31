@@ -9,6 +9,13 @@
   border-radius: 0.375rem;
 }
 
+.panel {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+}
+
+.panelHeading,
 .warningHeading {
   margin: 0;
   font-size: 1rem;
@@ -157,4 +164,40 @@
 .versions {
   padding-left: 1.25rem;
   color: var(--muted);
+}
+
+.entry .choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: inherit;
+  font-size: inherit;
+}
+
+.link {
+  width: 100%;
+}
+
+.rules {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.rules > div {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+}
+
+.rules dt {
+  color: var(--muted);
+}
+
+.rules dd {
+  margin: 0;
+}
+
+.answer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
