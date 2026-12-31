@@ -288,6 +288,12 @@ no price jump is expected for it, so it is never reported as an action with no v
 (`adjusted.adjustment_factor.jump_num / jump_den` holds the part of the factor that should show
 as a jump).
 
+`adjusted.corporate_action` lists each action with its type, as the factor combines those on one ex-date and
+doesn't say what they were. `share_ratio_num / share_ratio_den` is how many shares each one held became. It is
+null for a rights issue or demerger, whose factors only change prices. A demerger is listed even while unconfirmed,
+and a `reject_action` for either only removes its factor: holders were still offered or given shares.
+An action with no interpretation is not listed. The web app's Portfolio reads it.
+
 ### Demergers
 
 NSE publishes a demerger with no ratio, so none is ever taken from the text. For each in-window
@@ -422,7 +428,9 @@ Nothing here changes prices; Review Decisions (below) are how a person rules on 
   beside the observed one (previous close ÷ ex-date open, unadjusted), and the factor applied that day if
   other actions share it. A deep-discount issue often moves far less than TERP says: to use the market's
   factor, add a `reject_action` and an `add_action` for the ex-date. `reject_action` drops every action
-  listed that day, so the `add_action` factor must cover them all, which the observed factor does.
+  listed that day, so the `add_action` factor must cover them all, which the observed factor does. Its
+  type is still `rights`, so a Portfolio points it out without suggesting a new number of shares. A split
+  or bonus it also covers is then not suggested to a Portfolio.
 - **Action with no visible jump**: an applied action that changes prices (factor other than 1)
   where, on unadjusted bars, the first bar on/after the ex-date shows no jump of about that
   factor: neither (previous close ÷ open) nor (previous close ÷ close) is within the jump
@@ -440,13 +448,13 @@ Each shows the unadjusted and adjusted prices two bars before and after the date
 
 `review/decisions.csv` (git-tracked, never written by the pipeline) is the only way a
 person changes the output (ADR 0001). The next `build` applies it, and `yarn review`
-stops listing what was decided. Columns: `decision,item,symbol,date,factor,note`.
+stops listing what was decided. Columns: `decision,item,symbol,date,factor,type,note`.
 Name what a row is about either by its review item ID in `item`, or by `symbol` and
 `date` (not both). `note` is free text for your future self.
 
 | `decision`       | Needs                                         | Effect                                                                                  |
 | ---------------- | --------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `add_action`     | `break:SYMBOL:DATE` or symbol + ex-date, `factor` | Applies an Adjustment Factor NSE's list lacks; bars before the ex-date are divided by it. |
+| `add_action`     | `break:SYMBOL:DATE` or symbol + ex-date, `factor`, `type` | Applies an Adjustment Factor NSE's list lacks; bars before the ex-date are divided by it. |
 | `reject_action`  | `no-jump:SYMBOL:EX_DATE` or symbol + ex-date  | Ignores every Corporate Action NSE lists for that Security on that ex-date.             |
 | `dismiss_break`  | `break:SYMBOL:DATE` or symbol + date          | Drops a Suspected Break that is a genuine price move. Prices are unchanged.             |
 | `confirm_demerger` | `demerger:SYMBOL:EX_DATE` or symbol + ex-date; `factor` optional | Applies a demerger NSE lists. A blank `factor` accepts the estimate (previous close ÷ ex-date open); a `factor` replaces it. |
@@ -456,16 +464,18 @@ Name what a row is about either by its review item ID in `item`, or by `symbol` 
 
 `factor` is a positive number or a ratio, not 1 (blank is allowed only for `confirm_demerger`): `2` (bonus 1:1), `10` (10→1 split),
 `1/10` (consolidation). It multiplies with any factor NSE lists on the same ex-date.
+`type` is for `add_action` only: `split`, `bonus`, `consolidation` (also for shares cancelled in a capital
+reduction), `rights` or `demerger`. For the first three the factor is also how many shares each one became.
 
 ```csv
-decision,item,symbol,date,factor,note
-add_action,break:RELIANCE:2024-10-28,,,2,Bonus 1:1 missing from the NSE list
-reject_action,,SUNEX,2024-11-03,,NSE listed it in error
-dismiss_break,break:UPCO:2024-10-11,,,,F&O stock with no price band
-symbol_reused,,NEWOWNER,2025-06-02,,Another company's ISIN
-symbol_renamed,rename:RUCHI:PATANJALI:2022-07-13,,,,Renamed to Patanjali Foods
-confirm_demerger,demerger:SIEMENS:2025-04-07,,,,Estimate matches the price discovery open
-confirm_demerger,,RAYMOND,2025-05-14,3,Ratio from the scheme document
+decision,item,symbol,date,factor,type,note
+add_action,break:RELIANCE:2024-10-28,,,2,bonus,Bonus 1:1 missing from the NSE list
+reject_action,,SUNEX,2024-11-03,,,NSE listed it in error
+dismiss_break,break:UPCO:2024-10-11,,,,,F&O stock with no price band
+symbol_reused,,NEWOWNER,2025-06-02,,,Another company's ISIN
+symbol_renamed,rename:RUCHI:PATANJALI:2022-07-13,,,,,Renamed to Patanjali Foods
+confirm_demerger,demerger:SIEMENS:2025-04-07,,,,,Estimate matches the price discovery open
+confirm_demerger,,RAYMOND,2025-05-14,3,,Ratio from the scheme document
 ```
 
 A row that does not apply makes `build` fail, naming the row, and nothing changes:

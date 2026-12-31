@@ -15,6 +15,19 @@ interface CorporateAction {
   exDate: string;
 }
 
+export const CORPORATE_ACTION_TYPES = ["split", "bonus", "consolidation", "rights", "demerger"] as const;
+export type CorporateActionType = (typeof CORPORATE_ACTION_TYPES)[number];
+
+/** A Corporate Action by its type, whether or not it has an Adjustment Factor yet. */
+export interface TypedAction {
+  securityId: string;
+  exDate: string;
+  type: CorporateActionType;
+  description: string;
+  /** Shares held after ÷ before. A rights issue or demerger has none: its factor only changes prices. */
+  shareRatio?: Fraction;
+}
+
 /** Why a Corporate Action in the window produced no Adjustment Factor. */
 export interface SkippedAction {
   symbol: string;
@@ -82,6 +95,7 @@ export const barsAroundFrom =
 
 export interface AdjustmentPlan {
   factors: FactorRow[];
+  typedActions: TypedAction[];
   skipped: SkippedAction[];
   /** Distinct in-window descriptions with no Action Interpretation yet, sorted. */
   pendingTexts: string[];
@@ -149,6 +163,8 @@ export function fraction(num: bigint, den: bigint): Fraction {
   const g = gcd(num, den);
   return { num: num / g, den: den / g };
 }
+
+const changesShareCount = (type: CorporateActionType) => type !== "rights" && type !== "demerger";
 
 const multiply = (a: Fraction, b: Fraction): Fraction => fraction(a.num * b.num, a.den * b.den);
 
@@ -483,6 +499,7 @@ export async function planAdjustments(
   const pending = new Set<string>();
   const combined = new Map<string, ExDateFactor>();
   const rightsIssues: RightsIssue[] = [];
+  const typedActions: TypedAction[] = [];
   for (const action of actions) {
     const interpretation = interpretations.get(action.description);
     let outcome: Outcome;
@@ -493,6 +510,11 @@ export async function planAdjustments(
       outcome = outcomes.get(action.description)!;
     } else {
       continue; // rejected for shape: reported once, for review
+    }
+    const type = CORPORATE_ACTION_TYPES.find((t) => t === interpretation?.type);
+    if (type) {
+      const { securityId, exDate, description } = action;
+      typedActions.push({ securityId, exDate, type, description, ...("num" in outcome && { shareRatio: outcome }) });
     }
     const resolved = await resolve(action, outcome, barsAround, confirmations);
     if ("skip" in resolved) {
@@ -508,11 +530,29 @@ export async function planAdjustments(
 
   confirmations.assertAllUsed();
 
+  // Rejecting a rights issue or demerger is a ruling on its factor, and holders were still offered or given shares.
+  const isAdded = (a: TypedAction) =>
+    decisions.some((d) => d.kind === "add_action" && d.type === a.type && d.date === a.exDate && securities.at(d.symbol, d.date) === a.securityId);
+  for (const { securityId, exDate, description } of listed.filter((a) => !actions.includes(a))) {
+    const type = (["rights", "demerger"] as const).find((t) => t === interpretations.get(description)?.type);
+    if (!type) continue;
+    const rejectedAction = { securityId, exDate, type, description };
+    if (!isAdded(rejectedAction)) typedActions.push(rejectedAction);
+  }
+
   // Actions a person added are not in NSE's list, and need no interpretation.
   for (const d of decisions) {
     if (d.kind !== "add_action") continue;
     const securityId = securities.at(d.symbol, d.date);
-    if (securityId !== undefined) addFactor(combined, securityId, d.date, { factor: d.factor, jump: d.factor });
+    if (securityId === undefined) continue;
+    addFactor(combined, securityId, d.date, { factor: d.factor, jump: d.factor });
+    typedActions.push({
+      securityId,
+      exDate: d.date,
+      type: d.type,
+      description: d.note || "Added by a Review Decision",
+      ...(changesShareCount(d.type) && { shareRatio: d.factor }),
+    });
   }
 
   const bySecurity = new Map<string, ExDateFactor[]>();
@@ -531,5 +571,5 @@ export async function planAdjustments(
   pendingDemergers.sort((a, b) => a.exDate.localeCompare(b.exDate) || a.symbol.localeCompare(b.symbol));
   // From `listed`: a dividend was still paid on an ex-date whose actions a person rejected.
   const dividends = listed.filter((action) => DIVIDEND_DESCRIPTION.test(action.description));
-  return { factors, skipped, pendingTexts: [...pending].sort(), rejected, pendingDemergers, dividends, rightsIssues };
+  return { factors, typedActions, skipped, pendingTexts: [...pending].sort(), rejected, pendingDemergers, dividends, rightsIssues };
 }

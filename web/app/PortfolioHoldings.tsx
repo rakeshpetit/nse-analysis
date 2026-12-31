@@ -2,6 +2,8 @@ import { Link } from "react-router";
 import { Change } from "./Change";
 import { formatDay, formatPercent, formatPrice, formatQuantity } from "./format";
 import { formatPaise, formatPriceTenThousandths } from "./money";
+import type { PendingAction } from "./pendingActions";
+import { corporateActionLabel } from "./portfolio";
 import type { PricedHolding, Sale } from "./portfolioPerformance";
 import styles from "./routes/portfolio.module.css";
 import tableStyles from "./routes/table.module.css";
@@ -10,9 +12,12 @@ interface PortfolioHoldingsProps {
   held: PricedHolding[];
   sold: Sale[];
   priceDate: string | null;
+  pendingActions: PendingAction[];
 }
 
-export function PortfolioHoldings({ held, sold, priceDate }: PortfolioHoldingsProps) {
+export function PortfolioHoldings({ held, sold, priceDate, pendingActions }: PortfolioHoldingsProps) {
+  // A rights issue changes neither the shares already held nor what they cost.
+  const unrecorded = pendingActions.filter((a) => a.type !== "rights");
   return (
     <>
       {held.length > 0 && (
@@ -34,6 +39,7 @@ export function PortfolioHoldings({ held, sold, priceDate }: PortfolioHoldingsPr
                   <tr key={h.securityId} className={tableStyles.row}>
                     <td>
                       <CompanyLink symbol={h.symbol} isInDatabase={h.isInDatabase} />
+                      <Unrecorded actions={unrecorded.filter((a) => a.securityId === h.securityId)} />
                     </td>
                     <td>{h.name}</td>
                     <td className={tableStyles.num}>{formatQuantity(h.quantity)}</td>
@@ -41,6 +47,7 @@ export function PortfolioHoldings({ held, sold, priceDate }: PortfolioHoldingsPr
                     <td className={tableStyles.num}>
                       {h.lastClose === null ? "none found" : formatPrice(h.lastClose.close)}
                       {h.lastClose && h.isStale && ` on ${formatDay(h.lastClose.date)}`}
+                      {h.isCloseBeforeShareChange && ", before the quantity changed"}
                     </td>
                     <td className={tableStyles.num}>
                       {formatPaise(h.valuePaise)}
@@ -58,7 +65,7 @@ export function PortfolioHoldings({ held, sold, priceDate }: PortfolioHoldingsPr
           </div>
           <p className={styles.hint}>
             {priceDate !== null && `Closes are from ${formatDay(priceDate)} unless a date is shown. `}
-            Average cost includes the charges paid to buy.
+            Average cost includes the charges paid to buy, and is spread over the shares a split or bonus gave.
           </p>
         </>
       )}
@@ -102,6 +109,13 @@ export function PortfolioHoldings({ held, sold, priceDate }: PortfolioHoldingsPr
       )}
     </>
   );
+}
+
+/** The page explains above the table what this makes wrong. */
+function Unrecorded({ actions }: { actions: PendingAction[] }) {
+  if (actions.length === 0) return null;
+  const types = actions.map((a) => corporateActionLabel(a.type).toLowerCase());
+  return <span className={styles.unrecorded}>Not recorded: {types.join(", ")}</span>;
 }
 
 function NumericHeadings({ headings }: { headings: string[] }) {

@@ -10,7 +10,7 @@ import * as portfolioCsvRoute from "../app/routes/portfolio-csv";
 import * as portfolioEntry from "../app/routes/portfolio-entry";
 import * as portfolioExport from "../app/routes/portfolio-export";
 import * as portfolioImport from "../app/routes/portfolio-import";
-import { createTestDb, seedBar, seedBenchmarkClose, seedSymbolHistory, type TestDb } from "./testDb";
+import { createTestDb, seedBar, seedBenchmarkClose, seedCorporateAction, seedSymbolHistory, type TestDb } from "./testDb";
 
 let t: TestDb;
 const originalEnv = { DATABASE_URL: process.env.DATABASE_URL, PORTFOLIO_FILE: process.env.PORTFOLIO_FILE };
@@ -211,6 +211,122 @@ describe("performance", () => {
       held: [{ symbol: "INFY", valuePaise: 110_000, gainPaise: 9_895 }],
       benchmark: { kind: "invested", valuePaise: 220_000 },
     });
+  });
+});
+
+describe("Corporate Actions", () => {
+  beforeAll(async () => {
+    await seedSymbolHistory(t.writer, "ID2", [{ symbol: "SPLITCO" }]);
+    await seedSymbolHistory(t.writer, "ID3", [{ symbol: "NEWCO" }]);
+    await seedBar(t.writer, { id: "ID2", symbol: "SPLITCO", date: "2026-12-30", close: 60 });
+    await seedCorporateAction(t.writer, { id: "ID2", symbol: "SPLITCO", exDate: "2026-12-10", type: "bonus", shareRatio: [2, 1] });
+    await seedCorporateAction(t.writer, { id: "ID2", symbol: "SPLITCO", exDate: "2026-12-10", type: "demerger" });
+    // Not yet gone ex on the latest day with prices.
+    await seedCorporateAction(t.writer, { id: "ID2", symbol: "SPLITCO", exDate: "2026-12-31", type: "split", shareRatio: [5, 1] });
+  });
+  beforeEach(async () => {
+    start();
+    await submitEntry("new", TRADES.map(([name, value]) => [name, name === "symbol" ? "SPLITCO" : value]), "?kind=trades");
+  });
+  const BONUS: [string, string][] = [
+    ["date", "2026-12-10"],
+    ["symbol", "SPLITCO"],
+    ["changeType", "bonus"],
+    ["quantityAfter", "20"],
+    ["shownHeld", "10"],
+  ];
+  const dismiss = (actionType: string) =>
+    submitEntry("new", [["date", "2026-12-10"], ["symbol", "SPLITCO"], ["actionType", actionType]], "?kind=dismissedAction");
+
+  it("are suggested, and change nothing until confirmed", async () => {
+    expect(await load()).toMatchObject({
+      held: [{ quantity: 10, costPaise: 100_105 }],
+      pendingActions: [
+        { type: "bonus", exDate: "2026-12-10", held: 10, suggestion: { quantityAfter: 20 }, description: "bonus in NSE's words" },
+        { type: "demerger", suggestion: null },
+      ],
+    });
+
+    expect(await statusOf(() => submitEntry("new", BONUS, "?kind=shareChange"))).toBe(302);
+
+    expect(await load()).toMatchObject({
+      cashPaise: -100_105,
+      held: [{ quantity: 20, costPaise: 100_105, valuePaise: 120_000 }],
+      pendingActions: [{ type: "demerger" }],
+    });
+  });
+
+  it("aren't recorded a second time by another click", async () => {
+    await submitEntry("new", BONUS, "?kind=shareChange");
+
+    expect(await submitEntry("new", BONUS, "?kind=shareChange")).toMatchObject({ init: { status: 400 } });
+    expect(await load()).toMatchObject({ held: [{ quantity: 20 }] });
+  });
+
+  it("don't come back once dismissed, until the dismissal is deleted", async () => {
+    expect(await statusOf(() => dismiss("bonus"))).toBe(302);
+
+    expect(await load()).toMatchObject({ held: [{ quantity: 10 }], pendingActions: [{ type: "demerger" }] });
+
+    await submitEntry("2", await withShownVersion("2", [["intent", "delete"]]));
+    expect(await load()).toMatchObject({ pendingActions: [{ type: "bonus" }, { type: "demerger" }] });
+  });
+
+  it("are pointed out when an earlier entry changes the shares they were recorded for", async () => {
+    await submitEntry("new", BONUS, "?kind=shareChange");
+    const edited = TRADES.map(([name, value]): [string, string] => [
+      name,
+      { symbol: "SPLITCO", quantity: "15" }[name] ?? value,
+    ]);
+    await submitEntry("1", await withShownVersion("1", edited));
+    expect(await load()).toMatchObject({ held: [{ quantity: 30 }], outdatedActions: [{ held: 15 }] });
+    expect(await loadEntry("2")).toMatchObject({ heldNow: 15 });
+
+    const corrected = BONUS.filter(([name]) => name !== "shownHeld").map(([name, value]): [string, string] => [
+      name,
+      name === "quantityAfter" ? "30" : value,
+    ]);
+    await submitEntry("2", await withShownVersion("2", corrected));
+    expect(await load()).toMatchObject({ held: [{ quantity: 30 }], outdatedActions: [] });
+  });
+
+  it("move part of the cost in a demerger entered by hand", async () => {
+    const fields: [string, string][] = [
+      ["date", "2026-12-10"],
+      ["symbol", "SPLITCO"],
+      ["receivedSymbol", "NEWCO"],
+      ["quantityReceived", "4"],
+      ["costMovedPct", "25"],
+    ];
+    expect(await statusOf(() => submitEntry("new", fields, "?kind=demerger"))).toBe(302);
+
+    const page = await load();
+    expect(page).toMatchObject({
+      held: [
+        { symbol: "SPLITCO", quantity: 10, costPaise: 75_079 },
+        { symbol: "NEWCO", quantity: 4, costPaise: 25_026 },
+      ],
+      pendingActions: [{ type: "bonus" }],
+    });
+  });
+
+  it("fill in the entry page from a suggestion", async () => {
+    expect(await loadEntry("new", "?kind=shareChange&date=2026-12-10&symbol=SPLITCO&quantityAfter=20")).toMatchObject({
+      kind: "shareChange",
+      prefill: { date: "2026-12-10", symbol: "SPLITCO", quantityAfter: "20" },
+    });
+  });
+});
+
+describe("a dividend", () => {
+  it("raises the profit and leaves the cash as it was", async () => {
+    start();
+    await submitEntry("new", TRADES, "?kind=trades");
+    const before = await load();
+    await submitEntry("new", [["date", "2026-12-20"], ["symbol", "INFY"], ["amount", "50"]], "?kind=dividend");
+
+    const { cashPaise, profitPaise } = before as { cashPaise: number; profitPaise: number };
+    expect(await load()).toMatchObject({ cashPaise, profitPaise: profitPaise + 5_000 });
   });
 });
 

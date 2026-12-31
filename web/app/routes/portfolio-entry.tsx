@@ -3,12 +3,22 @@ import { data, Form, Link, redirect, useNavigation } from "react-router";
 import { EntryDescription } from "../EntryDescription";
 import { getDb, securityIdOn, securitySymbols } from "../data.server";
 import { todayInIndia } from "../dates";
-import { formatDay } from "../format";
-import { formatPaise, paiseToText, tradePriceToText } from "../money";
-import { cashChangePaise, DAY_CHARGES, SEPARATE_CHARGES, type EntryContent, type EntryKind } from "../portfolio";
+import { formatDay, formatQuantity } from "../format";
+import { formatPaise, paiseToText, percentToText, tradePriceToText } from "../money";
+import { heldBeforeAction } from "../pendingActions";
+import {
+  cashChangePaise,
+  CORPORATE_ACTIONS,
+  DAY_CHARGES,
+  quantityGiven,
+  SEPARATE_CHARGES,
+  SHARE_CHANGES,
+  type EntryContent,
+  type EntryKind,
+} from "../portfolio";
 import { notFound, withPortfolio } from "../portfolioAccess.server";
-import type { PortfolioFile } from "../portfolioFile.server";
-import { dayChargeField, ENTRY_KINDS, parseEntryForm } from "../portfolioForm";
+import type { Entry, PortfolioFile } from "../portfolioFile.server";
+import { dayChargeField, ENTRY_KINDS, parseEntryForm, shownHeldFor } from "../portfolioForm";
 import type { Route } from "./+types/portfolio-entry";
 import styles from "./portfolio.module.css";
 
@@ -21,7 +31,13 @@ const TITLES: Record<EntryKind, string> = {
   trades: "A day’s trades",
   cash: "Cash added or taken out",
   charge: "Another charge",
+  dividend: "A dividend",
+  shareChange: "A split, bonus or consolidation",
+  demerger: "A demerger",
+  dismissedAction: "A dismissed Corporate Action",
 };
+
+type Prefill = Partial<Record<string, string>>;
 
 /** The entry in the URL: a saved one, or the kind of a new one. */
 function findEntry(portfolio: PortfolioFile, id: string, request: Request) {
@@ -35,6 +51,14 @@ function findEntry(portfolio: PortfolioFile, id: string, request: Request) {
   return { kind: saved.content.kind, saved };
 }
 
+/** Shares held before a saved Corporate Action, from the other entries as they are now. */
+function heldBeforeSaved(portfolio: PortfolioFile, { id, content }: Entry): number | null {
+  if (content.kind !== "shareChange" && content.kind !== "demerger") return null;
+  const others = portfolio.entries().flatMap((e) => (e.id === id ? [] : [e.content]));
+  const type = content.kind === "demerger" ? "demerger" : content.changeType;
+  return heldBeforeAction(others, { securityId: content.security.securityId, exDate: content.date, type });
+}
+
 export function loader({ request, params }: Route.LoaderArgs) {
   return withPortfolio(async (portfolio) => {
     const { kind, saved } = findEntry(portfolio, params.id, request);
@@ -46,6 +70,9 @@ export function loader({ request, params }: Route.LoaderArgs) {
       earlierVersions: versions.slice(0, -1).reverse(),
       symbols: kind === "cash" ? [] : await securitySymbols(getDb()),
       today: todayInIndia(),
+      heldNow: saved && heldBeforeSaved(portfolio, saved),
+      /** What a link from a suggestion fills in for a new entry, by field. */
+      prefill: Object.fromEntries(new URL(request.url).searchParams) as Prefill,
     };
   });
 }
@@ -67,9 +94,11 @@ export function action({ request, params }: Route.ActionArgs) {
     if (saved && form.get("intent") === "delete") {
       result = portfolio.delete(saved.id);
     } else {
+      const otherContents = portfolio.entries().flatMap((e) => (e.id === saved?.id ? [] : [e.content]));
       const parsed = await parseEntryForm(kind, form, {
         today: todayInIndia(),
         findSecurityId: (symbol, date) => securityIdOn(getDb(), symbol, date),
+        heldBefore: (securityId, exDate, type) => heldBeforeAction(otherContents, { securityId, exDate, type }),
       });
       if ("errors" in parsed) return data({ errors: parsed.errors }, { status: 400 });
       result = saved ? portfolio.edit(saved.id, parsed.content) : portfolio.add(parsed.content);
@@ -84,7 +113,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export default function PortfolioEntryPage({ loaderData, actionData }: Route.ComponentProps) {
-  const { kind, saved, shownVersion, earlierVersions, symbols, today } = loaderData;
+  const { kind, saved, shownVersion, earlierVersions, symbols, today, heldNow, prefill } = loaderData;
   const isSaving = useNavigation().state !== "idle";
   const content = saved?.content;
 
@@ -104,12 +133,20 @@ export default function PortfolioEntryPage({ loaderData, actionData }: Route.Com
       <Form key={saved?.id ?? kind} method="post" className={styles.entry}>
         {shownVersion && <input type="hidden" name={SHOWN_VERSION_FIELD} value={shownVersion} />}
         <label>
-          Date
-          <input type="date" name="date" required max={today} defaultValue={content?.date ?? today} />
+          {kind === "shareChange" || kind === "demerger" || kind === "dismissedAction" ? "Ex-date" : "Date"}
+          <input type="date" name="date" required max={today} defaultValue={content?.date ?? prefill.date ?? today} />
         </label>
         {kind === "trades" && <TradesFields content={content?.kind === "trades" ? content : undefined} />}
         {kind === "charge" && <ChargeFields content={content?.kind === "charge" ? content : undefined} />}
         {kind === "cash" && <CashFields content={content?.kind === "cash" ? content : undefined} />}
+        {kind === "dividend" && <DividendFields content={content?.kind === "dividend" ? content : undefined} />}
+        {kind === "shareChange" && (
+          <ShareChangeFields content={content?.kind === "shareChange" ? content : undefined} heldNow={heldNow} prefill={prefill} />
+        )}
+        {kind === "demerger" && (
+          <DemergerFields content={content?.kind === "demerger" ? content : undefined} heldNow={heldNow} prefill={prefill} />
+        )}
+        {kind === "dismissedAction" && <DismissedActionFields content={content?.kind === "dismissedAction" ? content : undefined} />}
         <button type="submit" disabled={isSaving}>
           Save
         </button>
@@ -277,6 +314,140 @@ function CashFields({ content }: { content: ContentOf<"cash"> | undefined }) {
         </select>
       </label>
       <AmountField paise={content?.amountPaise} />
+    </>
+  );
+}
+
+function SymbolField({ label, name = "symbol", symbol }: { label: string; name?: string; symbol: string | undefined }) {
+  return (
+    <label>
+      {label}
+      <input name={name} required list={SYMBOLS_LIST_ID} autoComplete="off" defaultValue={symbol} />
+    </label>
+  );
+}
+
+function QuantityField({ label, name, quantity }: { label: string; name: string; quantity: number | string | undefined }) {
+  return (
+    <label>
+      {label}
+      <input name={name} required inputMode="numeric" autoComplete="off" defaultValue={quantity} />
+    </label>
+  );
+}
+
+function FractionField({ paise }: { paise: number | undefined }) {
+  return (
+    <label>
+      Cash paid to your bank for a fraction of a share, if any (₹)
+      <input name="fractionAmount" inputMode="decimal" autoComplete="off" defaultValue={paise ? paiseToText(paise) : undefined} />
+    </label>
+  );
+}
+
+function DividendFields({ content }: { content: ContentOf<"dividend"> | undefined }) {
+  return (
+    <>
+      <p className={styles.hint}>
+        It counts as profit, but not in the Portfolio’s cash, as it is paid to your bank. If you invest it, enter that as
+        cash added too.
+      </p>
+      <SymbolField label="Symbol" symbol={content?.security.symbol} />
+      <AmountField paise={content?.amountPaise} />
+    </>
+  );
+}
+
+interface CorporateActionFieldsProps<K extends EntryKind> {
+  content: ContentOf<K> | undefined;
+  /** Null for a new entry. */
+  heldNow: number | null;
+  prefill: Prefill;
+}
+
+/** So that a save is refused if the shares held have changed since the page was opened. */
+function ShownHeldFields({ held, date, symbol }: { held: number | null; date: string | undefined; symbol: string | undefined }) {
+  if (!held || !date || !symbol) return null;
+  return (
+    <>
+      <input type="hidden" name="shownHeld" value={held} />
+      <input type="hidden" name="shownHeldFor" value={shownHeldFor(date, symbol)} />
+    </>
+  );
+}
+
+function ShareChangeFields({ content, heldNow, prefill }: CorporateActionFieldsProps<"shareChange">) {
+  const held = heldNow ?? (Number(prefill.shownHeld) || null);
+  return (
+    <>
+      <p className={styles.hint}>
+        {held ? `For the ${formatQuantity(held)} shares held before the ex-date. ` : "It changes the shares held before the ex-date. "}
+        Check the new quantity in your demat. The total cost stays the same.
+      </p>
+      <ShownHeldFields held={held} date={content?.date ?? prefill.date} symbol={content?.security.symbol ?? prefill.symbol} />
+      <SymbolField label="Symbol" symbol={content?.security.symbol ?? prefill.symbol} />
+      <label>
+        Type
+        <select name="changeType" defaultValue={content?.changeType ?? prefill.changeType}>
+          {SHARE_CHANGES.map(({ type, label }) => (
+            <option key={type} value={type}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <QuantityField
+        label="What those shares became"
+        name="quantityAfter"
+        quantity={content && heldNow ? quantityGiven(content, heldNow) : prefill.quantityAfter}
+      />
+      <FractionField paise={content?.fractionPaise} />
+    </>
+  );
+}
+
+function DemergerFields({ content, heldNow, prefill }: CorporateActionFieldsProps<"demerger">) {
+  return (
+    <>
+      <p className={styles.hint}>
+        The company says what part of the cost moves to the new shares, usually in a notice on its website. The total cost
+        stays the same. The new company can only be entered once it has traded on NSE. If you received shares of several
+        companies, enter each by itself with the same ex-date, and its percentage of the whole cost.
+      </p>
+      <ShownHeldFields held={heldNow} date={content?.date} symbol={content?.security.symbol} />
+      <SymbolField label="Symbol of the company that demerged" symbol={content?.security.symbol ?? prefill.symbol} />
+      <SymbolField label="Symbol of the shares received" name="receivedSymbol" symbol={content?.received.symbol} />
+      <QuantityField label="Shares received" name="quantityReceived" quantity={content && heldNow ? quantityGiven(content, heldNow) : undefined} />
+      <label>
+        Part of the cost that moves to them (%)
+        <input
+          name="costMovedPct"
+          required
+          inputMode="decimal"
+          autoComplete="off"
+          defaultValue={content && percentToText(content.costMovedPctTenThousandths)}
+        />
+      </label>
+      <FractionField paise={content?.fractionPaise} />
+    </>
+  );
+}
+
+function DismissedActionFields({ content }: { content: ContentOf<"dismissedAction"> | undefined }) {
+  return (
+    <>
+      <p className={styles.hint}>Delete this entry to be asked about the Corporate Action again.</p>
+      <SymbolField label="Symbol" symbol={content?.security.symbol} />
+      <label>
+        Type
+        <select name="actionType" defaultValue={content?.actionType}>
+          {CORPORATE_ACTIONS.map(({ type, label }) => (
+            <option key={type} value={type}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
     </>
   );
 }

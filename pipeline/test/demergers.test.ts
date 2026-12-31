@@ -13,7 +13,7 @@ const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtur
 const filesDir = path.join(fixtures, "bars");
 const referenceDir = path.join(fixtures, "reference");
 
-const HEADER = "decision,item,symbol,date,factor,note";
+const HEADER = "decision,item,symbol,date,factor,type,note";
 
 // Siemens Ltd demerged its energy business, going ex on 2025-04-07 with NSE publishing no ratio.
 // Its last close before that was 4928.15 and the ex-date's open (price discovery) 2450.00.
@@ -86,7 +86,7 @@ describe("an unconfirmed demerger", () => {
 
 describe("a confirming Review Decision", () => {
   it("accepts the estimate when it gives no factor, and the next build applies it", async () => {
-    const reviewDir = await reviewDirWith("confirm_demerger,,SIEMENS,2025-04-07,,Estimate matches the price discovery open");
+    const reviewDir = await reviewDirWith("confirm_demerger,,SIEMENS,2025-04-07,,,Estimate matches the price discovery open");
     const result = await buildWith(reviewDir);
     expect(await factorsOf("SIEMENS")).toEqual([`2025-04-07 ${ESTIMATE.toFixed(6)}`]);
     expect(await adjustedClose("SIEMENS", "2025-04-04")).toBeCloseTo(4928.15 / ESTIMATE, 6);
@@ -98,7 +98,7 @@ describe("a confirming Review Decision", () => {
   });
 
   it("is applied exactly: the estimate is the ratio of the two prices", async () => {
-    const reviewDir = await reviewDirWith("confirm_demerger,,SIEMENS,2025-04-07,,");
+    const reviewDir = await reviewDirWith("confirm_demerger,,SIEMENS,2025-04-07,,,");
     await buildWith(reviewDir);
     const { rows } = await t.db.query("SELECT factor_num, factor_den FROM adjusted.adjustment_factor WHERE symbol = 'SIEMENS'");
     // 4928.15 / 2450 = 492815 / 245000 = 98563 / 49000
@@ -106,26 +106,26 @@ describe("a confirming Review Decision", () => {
   });
 
   it("can name the demerger by the ID of its review item", async () => {
-    const reviewDir = await reviewDirWith("confirm_demerger,demerger:SIEMENS:2025-04-07,,,,");
+    const reviewDir = await reviewDirWith("confirm_demerger,demerger:SIEMENS:2025-04-07,,,,,");
     await buildWith(reviewDir);
     expect(await factorsOf("SIEMENS")).toEqual([`2025-04-07 ${ESTIMATE.toFixed(6)}`]);
   });
 
   it("applies an explicit factor instead of the estimate", async () => {
-    const reviewDir = await reviewDirWith("confirm_demerger,,SIEMENS,2025-04-07,1.9,Ratio from the scheme document");
+    const reviewDir = await reviewDirWith("confirm_demerger,,SIEMENS,2025-04-07,1.9,,Ratio from the scheme document");
     await buildWith(reviewDir);
     expect(await factorsOf("SIEMENS")).toEqual(["2025-04-07 1.900000"]);
     expect(await adjustedClose("SIEMENS", "2025-04-04")).toBeCloseTo(4928.15 / 1.9, 6);
   });
 
   it("applies an explicit factor even when there is no estimate", async () => {
-    const reviewDir = await reviewDirWith("confirm_demerger,,NOBARS,2025-04-07,3/2,");
+    const reviewDir = await reviewDirWith("confirm_demerger,,NOBARS,2025-04-07,3/2,,");
     await buildWith(reviewDir);
     expect(await factorsOf("NOBARS")).toEqual(["2025-04-07 1.500000"]);
   });
 
   it("removes the demerger from the review queue", async () => {
-    const reviewDir = await reviewDirWith("confirm_demerger,,SIEMENS,2025-04-07,,");
+    const reviewDir = await reviewDirWith("confirm_demerger,,SIEMENS,2025-04-07,,,");
     await buildWith(reviewDir);
     const ids = (await reviewItems(reviewDir)).map((i) => i.id);
     expect(ids).not.toContain("demerger:SIEMENS:2025-04-07");
@@ -133,7 +133,7 @@ describe("a confirming Review Decision", () => {
   });
 
   it("explains the price drop, so it is not a Suspected Break or an action with no visible jump", async () => {
-    const reviewDir = await reviewDirWith("confirm_demerger,,SIEMENS,2025-04-07,,");
+    const reviewDir = await reviewDirWith("confirm_demerger,,SIEMENS,2025-04-07,,,");
     await buildWith(reviewDir);
     const ids = (await reviewItems(reviewDir)).map((i) => i.id);
     expect(ids).not.toContain("break:SIEMENS:2025-04-07");
@@ -141,7 +141,7 @@ describe("a confirming Review Decision", () => {
   });
 
   it("restores the undecided state when the decision is deleted and the build re-run", async () => {
-    const reviewDir = await reviewDirWith("confirm_demerger,,SIEMENS,2025-04-07,,");
+    const reviewDir = await reviewDirWith("confirm_demerger,,SIEMENS,2025-04-07,,,");
     await buildWith(reviewDir);
     expect(await factorsOf("SIEMENS")).not.toEqual([]);
 
@@ -154,12 +154,12 @@ describe("a confirming Review Decision", () => {
 
 describe("a confirmation that does not apply", () => {
   const cases: [string, string, RegExp][] = [
-    ["names a demerger NSE does not list", "confirm_demerger,,NOSUCH,2025-04-07,,", /row 2.*NOSUCH.*2025-04-07/],
-    ["names the wrong ex-date", "confirm_demerger,,SIEMENS,2025-04-08,,", /row 2.*SIEMENS.*2025-04-08/],
-    ["uses the wrong kind of item ID", "confirm_demerger,break:SIEMENS:2025-04-07,,,,", /row 2.*"demerger:SYMBOL:DATE"/],
-    ["accepts an estimate that does not exist", "confirm_demerger,,NOBARS,2025-04-07,,", /row 2.*NOBARS.*no estimate.*factor/],
-    ["gives a nonsense factor", "confirm_demerger,,SIEMENS,2025-04-07,double,", /row 2.*factor/],
-    ["gives a factor of 1", "confirm_demerger,,SIEMENS,2025-04-07,1,", /row 2.*factor of 1/],
+    ["names a demerger NSE does not list", "confirm_demerger,,NOSUCH,2025-04-07,,,", /row 2.*NOSUCH.*2025-04-07/],
+    ["names the wrong ex-date", "confirm_demerger,,SIEMENS,2025-04-08,,,", /row 2.*SIEMENS.*2025-04-08/],
+    ["uses the wrong kind of item ID", "confirm_demerger,break:SIEMENS:2025-04-07,,,,,", /row 2.*"demerger:SYMBOL:DATE"/],
+    ["accepts an estimate that does not exist", "confirm_demerger,,NOBARS,2025-04-07,,,", /row 2.*NOBARS.*no estimate.*factor/],
+    ["gives a nonsense factor", "confirm_demerger,,SIEMENS,2025-04-07,double,,", /row 2.*factor/],
+    ["gives a factor of 1", "confirm_demerger,,SIEMENS,2025-04-07,1,,", /row 2.*factor of 1/],
   ];
 
   it.each(cases)("fails the build when it %s", async (_name, row, message) => {
@@ -167,12 +167,12 @@ describe("a confirmation that does not apply", () => {
   });
 
   it("fails when the same demerger is confirmed twice", async () => {
-    const reviewDir = await reviewDirWith("confirm_demerger,,SIEMENS,2025-04-07,,", "confirm_demerger,demerger:SIEMENS:2025-04-07,,,2,");
+    const reviewDir = await reviewDirWith("confirm_demerger,,SIEMENS,2025-04-07,,,", "confirm_demerger,demerger:SIEMENS:2025-04-07,,,2,,");
     await expect(buildWith(reviewDir)).rejects.toThrow(/row 3.*already decided on row 2/);
   });
 
   it("fails when the demerger was also rejected", async () => {
-    const reviewDir = await reviewDirWith("reject_action,,SIEMENS,2025-04-07,,", "confirm_demerger,,SIEMENS,2025-04-07,,");
+    const reviewDir = await reviewDirWith("reject_action,,SIEMENS,2025-04-07,,,", "confirm_demerger,,SIEMENS,2025-04-07,,,");
     await expect(buildWith(reviewDir)).rejects.toThrow(/row 3.*SIEMENS/);
   });
 });

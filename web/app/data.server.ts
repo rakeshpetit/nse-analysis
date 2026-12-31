@@ -3,6 +3,7 @@ import type { ChartDates } from "./chartDates";
 import { RANGE_MONTHS, type Range } from "./ranges";
 import type { BacktestMarket, OpeningTrade, RankingDay, SecurityHistory } from "./backtest";
 import type { ExitLimits } from "./exitLimits";
+import type { CorporateAction } from "./pendingActions";
 import type { PortfolioMarket, PricedSecurity } from "./portfolioPerformance";
 import { checkLimits, describeBrokenLimits, describeFailedLimit, shortWindowName, type RankingFactor, type Screen } from "./screens";
 
@@ -490,6 +491,22 @@ export async function portfolioMarket(
     ),
     benchmark: new Map(benchmark.rows.map(({ day, close }) => [day, close])),
   };
+}
+
+/** Those that have gone ex by the latest Trading Day: until then a Holding's close goes with its old quantity. */
+export async function corporateActions(db: Db, securityIds: string[]): Promise<CorporateAction[]> {
+  const { rows } = await db.query<Omit<CorporateAction, "shareRatio"> & { after: number | null; before: number | null }>(
+    `SELECT security_id AS "securityId", symbol, ex_date::text AS "exDate", type, description,
+            share_ratio_num::float8 AS after, share_ratio_den::float8 AS before
+     FROM adjusted.corporate_action
+     WHERE security_id = ANY($1) AND ex_date <= (SELECT max(trade_date) FROM core.daily_bar)
+     ORDER BY ex_date, security_id, type, description`,
+    [securityIds],
+  );
+  return rows.map(({ after, before, ...action }) => ({
+    ...action,
+    shareRatio: after === null || before === null ? null : { after, before },
+  }));
 }
 
 export interface MarketHealthDay {

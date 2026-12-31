@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseTradePrice } from "../app/money";
 import type { DayCharges, EntryContent, Trade } from "../app/portfolio";
 import { portfolioPerformance, type PortfolioMarket } from "../app/portfolioPerformance";
+import { demerger, shareChange } from "./portfolioFixtures";
 
 function trade(side: Trade["side"], symbol: string, quantity: number, price: string): Trade {
   return { side, securityId: `id_${symbol}`, symbol, quantity, priceTenThousandths: parseTradePrice(price)! };
@@ -61,6 +62,7 @@ describe("Holdings", () => {
         costPaise: 101_000,
         lastClose: { date: PRICE_DATE, close: 120.5 },
         isStale: false,
+        isCloseBeforeShareChange: false,
         valuePaise: 120_500,
         gainPaise: 19_500,
         gainPct: expect.closeTo(19.3069, 3),
@@ -328,5 +330,175 @@ describe("the Benchmark comparison", () => {
     const { benchmark } = portfolioPerformance([cash("2026-12-01", 1_000)], market({}, { "2026-12-02": 100 }));
 
     expect(benchmark).toEqual({ kind: "noClose", date: "2026-12-01" });
+  });
+});
+
+const dividend = (date: string, symbol: string, amountPaise: number): EntryContent => ({
+  kind: "dividend",
+  date,
+  security: { securityId: `id_${symbol}`, symbol },
+  amountPaise,
+});
+const a = { symbol: "A" };
+
+describe("Corporate Actions", () => {
+  const bought = [
+    cash("2026-10-01", 10_000),
+    day("2026-10-01", [trade("buy", "A", 3, "100")], { stt: 100 }),
+    day("2026-10-05", [trade("buy", "A", 5, "200")]),
+  ];
+
+  it.each([
+    ["split", 80],
+    ["bonus", 12],
+    ["consolidation", 1],
+  ] as const)("keep the total cost of a Holding in a %s", (type, quantityAfter) => {
+    const { held } = portfolioPerformance([...bought, shareChange("2026-11-02", type, 8, quantityAfter, a)], market({ A: 50 }));
+
+    expect(held).toMatchObject([{ quantity: quantityAfter, costPaise: 130_100, valuePaise: quantityAfter * 5_000 }]);
+  });
+
+  it("spread the cost of each purchase over its own shares, for a sale of the oldest", () => {
+    const { sold, held } = portfolioPerformance(
+      [...bought, shareChange("2026-11-02", "split", 8, 16, a), day("2026-11-03", [trade("sell", "A", 6, "60")])],
+      market({ A: 50 }),
+    );
+
+    // The first 3 shares, which are now 6, cost ₹301.
+    expect(sold).toMatchObject([{ costPaise: 30_100, gainPaise: 5_900 }]);
+    expect(held).toMatchObject([{ quantity: 10, costPaise: 100_000 }]);
+  });
+
+  it("don't change shares bought on the ex-date", () => {
+    const { held } = portfolioPerformance(
+      [day("2026-11-02", [trade("buy", "A", 1, "50")]), ...bought, shareChange("2026-11-02", "bonus", 8, 16, a)],
+      market({ A: 50 }),
+    );
+
+    expect(held).toMatchObject([{ quantity: 17, costPaise: 135_100 }]);
+  });
+
+  it("apply one after another, a split before a bonus on the same ex-date", () => {
+    const { held } = portfolioPerformance(
+      [...bought, shareChange("2026-11-02", "bonus", 40, 80, a), shareChange("2026-11-02", "split", 8, 40, a)],
+      market({ A: 50 }),
+    );
+
+    expect(held).toMatchObject([{ quantity: 80, costPaise: 130_100 }]);
+  });
+
+  it("don't value new shares at a close from before the ex-date", () => {
+    const { held } = portfolioPerformance(
+      [...bought, shareChange("2026-12-31", "split", 8, 80, a)],
+      market({ A: 200 }),
+    );
+
+    expect(held).toMatchObject([{ quantity: 80, valuePaise: 160_000, isCloseBeforeShareChange: true }]);
+  });
+
+  it("count cash for a fraction of a share as profit, but not in the cash", () => {
+    const { cashPaise, profitPaise, paidToBankPaise } = portfolioPerformance(
+      [...bought, shareChange("2026-11-02", "consolidation", 8, 1, { ...a, fractionPaise: 7_000 })],
+      market({ A: 1_300 }),
+    );
+
+    expect({ cashPaise, profitPaise, paidToBankPaise }).toEqual({ cashPaise: 869_900, profitPaise: 6_900, paidToBankPaise: 7_000 });
+  });
+
+  it("keep the total cost across both Securities in a demerger, and the order they were bought in", () => {
+    const contents = [
+      ...bought,
+      demerger("2026-11-02", "A", { symbol: "B", quantity: 4, costMovedPct: 33.33, heldBefore: 8 }),
+      day("2026-11-10", [trade("buy", "B", 1, "10")]),
+    ];
+
+    const { held } = portfolioPerformance(contents, market({ A: 100, B: 50 }));
+    // 33.33% of ₹301 and of ₹1,000.
+    expect(held).toMatchObject([
+      { symbol: "A", quantity: 8, costPaise: 130_100 - 10_032 - 33_330 },
+      { symbol: "B", quantity: 5, costPaise: 10_032 + 33_330 + 1_000 },
+    ]);
+
+    const { sold } = portfolioPerformance([...contents, day("2026-11-11", [trade("sell", "B", 1, "50")])], market({}));
+    expect(sold).toMatchObject([{ symbol: "B", costPaise: 10_032 }]);
+  });
+
+  it("take the cost of each company from the whole when one demerges into several", () => {
+    const { held } = portfolioPerformance(
+      [
+        day("2026-10-01", [trade("buy", "A", 100, "100")]),
+        demerger("2026-11-02", "A", { symbol: "B", quantity: 100, costMovedPct: 20 }),
+        demerger("2026-11-02", "A", { symbol: "C", quantity: 100, costMovedPct: 30 }),
+      ],
+      market({}),
+    );
+
+    expect(held.map((h) => [h.symbol, h.costPaise])).toEqual([["A", 500_000], ["C", 300_000], ["B", 200_000]]);
+  });
+
+  it("give shares in proportion, and say so, when a purchase before a demerger is corrected later", () => {
+    const { held, outdatedActions } = portfolioPerformance(
+      [
+        day("2026-10-01", [trade("buy", "A", 50, "100")]),
+        demerger("2026-11-02", "A", { symbol: "B", quantity: 100, costMovedPct: 20, heldBefore: 100 }),
+      ],
+      market({}),
+    );
+
+    expect(held).toMatchObject([{ symbol: "A", quantity: 50 }, { symbol: "B", quantity: 50 }]);
+    expect(outdatedActions).toMatchObject([{ held: 50 }]);
+  });
+
+  it("sell shares received in a demerger as if bought when the old ones were", () => {
+    const { sold } = portfolioPerformance(
+      [
+        day("2026-10-20", [trade("buy", "B", 5, "10")]),
+        ...bought,
+        demerger("2026-11-02", "A", { symbol: "B", quantity: 8, costMovedPct: 10, heldBefore: 8 }),
+        day("2026-11-11", [trade("sell", "B", 8, "50")]),
+      ],
+      market({}),
+    );
+
+    expect(sold).toMatchObject([{ costPaise: 13_010 }]);
+  });
+});
+
+describe("dividends", () => {
+  const held = [cash("2025-12-30", 1_000), day("2025-12-30", [trade("buy", "A", 10, "100")])];
+
+  it("raise the profit and the yearly return, and leave the cash and the Benchmark as they were", () => {
+    const prices = market({ A: 110 }, { "2025-12-30": 100, "2026-12-30": 105 });
+    const without = portfolioPerformance(held, prices);
+    const withOne = portfolioPerformance([...held, dividend("2026-12-30", "A", 5_000)], prices);
+
+    expect(without).toMatchObject({ cashPaise: 0, profitPaise: 10_000, returns: { xirrPct: expect.closeTo(10, 6) } });
+    expect(withOne).toMatchObject({
+      cashPaise: 0,
+      valuePaise: 110_000,
+      profitPaise: 15_000,
+      paidToBankPaise: 5_000,
+      returns: { xirrPct: expect.closeTo(15, 6) },
+    });
+    expect(withOne.benchmark).toEqual(without.benchmark);
+  });
+
+  it("return more the earlier they were paid, and add up with the other profits", () => {
+    const contents = [...held, day("2026-10-01", [trade("sell", "A", 4, "120")]), charge("2026-10-02", "dp", 100)];
+    const paidOn = (date: string) => portfolioPerformance([...contents, dividend(date, "A", 5_000)], market({ A: 110 }));
+
+    const early = paidOn("2026-01-15");
+    expect(early.returns.xirrPct).toBeGreaterThan(paidOn("2026-12-30").returns.xirrPct!);
+    expect(early.profitPaise).toBe(8_000 + 6_000 - 100 + 5_000);
+    expect(early.realisedPaise + early.unrealisedPaise - early.separateChargesPaise + early.paidToBankPaise).toBe(early.profitPaise);
+  });
+
+  it("count in the plain return", () => {
+    const { returns } = portfolioPerformance(
+      [cash("2026-06-01", 1_000), dividend("2026-08-01", "A", 5_000)],
+      market({}),
+    );
+
+    expect(returns.plainPct).toBeCloseTo(5, 6);
   });
 });

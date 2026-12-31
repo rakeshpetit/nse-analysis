@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPaise, formatPriceTenThousandths, paiseToText, parsePaise, parseTradePrice, parseShareQuantity, tradePriceToText, tradeValuePaise } from "../app/money";
+import { formatPaise, formatPriceTenThousandths, paiseToText, parsePaise, parsePartialPercent, parseTradePrice, parseShareQuantity, percentToText, tradePriceToText, tradeValuePaise } from "../app/money";
 
 describe("parsePaise", () => {
   it.each([
@@ -64,5 +64,21 @@ describe("showing paise", () => {
 
   it("gives a minus for money taken, below a rupee too", () => {
     expect(paiseToText(-5)).toBe("-0.05");
+  });
+});
+
+describe("part of a cost as a percentage", () => {
+  it.each([
+    ["4.68", 46_800],
+    ["10", 100_000],
+    ["0.0001", 1],
+    ["99.9999", 999_999],
+  ])("reads and writes %s", (text, tenThousandths) => {
+    expect(parsePartialPercent(text)).toBe(tenThousandths);
+    expect(percentToText(tenThousandths)).toBe(text);
+  });
+
+  it.each(["0", "100", "1.23456", "-5", ""])("refuses %o", (text) => {
+    expect(parsePartialPercent(text)).toBeNull();
   });
 });

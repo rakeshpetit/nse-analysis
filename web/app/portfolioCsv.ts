@@ -3,6 +3,7 @@ import {
   cashChangePaise,
   DAY_CHARGES,
   entryLabel,
+  entryPaidToBankPaise,
   splitDayCharges,
   TRADE_SIDE_LABELS,
   type DayCharges,
@@ -18,6 +19,7 @@ interface CsvRow {
   price?: string;
   valuePaise?: number;
   charges?: DayCharges;
+  paidToBankPaise?: number;
   cashChangePaise: number;
 }
 
@@ -31,6 +33,7 @@ const HEADER = [
   "Price",
   "Value",
   ...DAY_CHARGES.map((c) => c.label),
+  "Paid to your bank",
   "Cash in or out",
 ];
 
@@ -51,6 +54,7 @@ export function portfolioCsv(entries: Entry[]): string {
       row.price,
       optionalPaise(row.valuePaise),
       ...DAY_CHARGES.map(({ type }) => optionalPaise(row.charges?.[type])),
+      optionalPaise(row.paidToBankPaise),
       paiseToText(row.cashChangePaise),
     ]),
   );
@@ -67,6 +71,19 @@ function rowsOf(content: EntryContent): CsvRow[] {
           what: entryLabel(content),
           symbol: content.security?.symbol,
           securityId: content.security?.securityId,
+          cashChangePaise: cashChangePaise(content),
+        },
+      ];
+    case "dividend":
+    case "shareChange":
+    case "demerger":
+    case "dismissedAction":
+      return [
+        {
+          what: entryLabel(content),
+          symbol: content.security.symbol,
+          securityId: content.security.securityId,
+          paidToBankPaise: entryPaidToBankPaise(content) || undefined,
           cashChangePaise: cashChangePaise(content),
         },
       ];

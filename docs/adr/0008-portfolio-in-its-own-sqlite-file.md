@@ -1,6 +1,6 @@
 # The Portfolio lives in its own SQLite file
 
-A Portfolio records real money, and no rebuild can recreate it, unlike everything else here (ADR 0001). We decided it is one SQLite file on the owner's Mac, and the only thing the web app writes to. The file holds events (purchases, sales, costs, movements of cash), and Holdings, cash and profit are always worked out from them. Everything is in the one file, so it can be exported, backed up in Google Drive and imported wherever the app runs.
+A Portfolio records real money, and no rebuild can recreate it, unlike everything else here (ADR 0001). We decided it is one SQLite file on the owner's Mac, and the only thing the web app writes to. The file holds events (purchases, sales, costs, dividends, movements of cash, confirmed Corporate Actions), and Holdings, cash and profit are always worked out from them. Everything is in the one file, so it can be exported, backed up in Google Drive and imported wherever the app runs.
 
 ## Considered Options
 

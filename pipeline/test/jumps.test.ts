@@ -297,7 +297,7 @@ describe("review", () => {
       const detail = await detailOf(symbol);
       expect(detail).toContain(`looks like a ${ratio}:1 split (previous close ÷ open = ${observed})`);
       expect(detail).toContain(
-        `"add_action,break:${symbol}:2024-10-11,,,${ratio},${ratio}:1 split missing from NSE list"`,
+        `"add_action,break:${symbol}:2024-10-11,,,${ratio},split,${ratio}:1 split missing from NSE list"`,
       );
     });
 
@@ -309,7 +309,7 @@ describe("review", () => {
       const row = /"(add_action,[^"]+)"/.exec(await detailOf("TENCO"))![1]!;
       const reviewDir = await fs.mkdtemp(path.join(os.tmpdir(), "nse-review-"));
       scratch.push(reviewDir);
-      await fs.writeFile(path.join(reviewDir, "decisions.csv"), `decision,item,symbol,date,factor,note\n${row}\n`);
+      await fs.writeFile(path.join(reviewDir, "decisions.csv"), `decision,item,symbol,date,factor,type,note\n${row}\n`);
       await build(t.db, { startDate: START_DATE, referenceDir: jumpsReference, reviewDir });
       expect(await breaksOf("TENCO")).toEqual([]);
     });

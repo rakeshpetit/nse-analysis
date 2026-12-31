@@ -52,10 +52,12 @@ export function PortfolioSummary({ performance }: { performance: PortfolioPerfor
             rows={[
               { label: "Shares sold", paise: performance.realisedPaise },
               { label: "Shares still held", paise: performance.unrealisedPaise },
+              { label: "Dividends and cash for fractions", paise: performance.paidToBankPaise },
               { label: "Charges not tied to a trade", paise: 0 - performance.separateChargesPaise },
             ]}
             total={{ label: "Total profit", paise: profitPaise }}
           />
+          <p className={styles.hint}>Dividends and cash for fractions went to your bank, so they aren’t in the Portfolio’s cash.</p>
         </section>
         <section>
           <h2>Costs</h2>

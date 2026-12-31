@@ -64,8 +64,13 @@ export function checkImport(bytes: Uint8Array): ReadableImport | { refusal: stri
 function entriesMakeSense(portfolio: PortfolioFile): boolean {
   const contents = portfolio.entries().map((e) => e.content);
   try {
-    const { cashPaise, oversales } = workOutPortfolio(contents);
-    return contents.every((c) => isCalendarDate(c.date)) && Number.isSafeInteger(cashPaise) && oversales.length === 0;
+    const { cashPaise, oversales, invalidActions } = workOutPortfolio(contents);
+    return (
+      contents.every((c) => isCalendarDate(c.date)) &&
+      Number.isSafeInteger(cashPaise) &&
+      oversales.length === 0 &&
+      invalidActions.length === 0
+    );
   } catch {
     return false;
   }

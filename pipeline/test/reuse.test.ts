@@ -27,14 +27,14 @@ afterAll(async () => {
 async function reviewDirWith(...rows: string[]): Promise<string> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "nse-review-"));
   scratch.push(dir);
-  await fs.writeFile(path.join(dir, "decisions.csv"), ["decision,item,symbol,date,factor,note", ...rows].join("\n") + "\n");
+  await fs.writeFile(path.join(dir, "decisions.csv"), ["decision,item,symbol,date,factor,type,note", ...rows].join("\n") + "\n");
   return dir;
 }
 
 const buildWith = async (...rows: string[]) =>
   build(t.db, { startDate: START_DATE, referenceDir, reviewDir: await reviewDirWith(...rows), factorStartDate: "2024-10-01" });
 
-const REUSED = "symbol_reused,break:REUSEDCO:2025-01-13,,,,another company";
+const REUSED = "symbol_reused,break:REUSEDCO:2025-01-13,,,,,another company";
 
 const itemsOf = async (symbol: string) =>
   (await review(t.db, { startDate: START_DATE, referenceDir })).filter((i) => i.symbol === symbol);
@@ -115,16 +115,16 @@ describe("symbol_reused", () => {
   });
 
   it("accepts a symbol and date instead of an item ID", async () => {
-    await buildWith("symbol_reused,,REUSEDCO,2025-01-13,,");
+    await buildWith("symbol_reused,,REUSEDCO,2025-01-13,,,");
     expect(await itemsOf("REUSEDCO")).toEqual([]);
   });
 
   it.each(["2024-10-08", "2025-02-01"])("fails when there are no Daily Bars on both sides of %s", async (date) => {
-    await expect(buildWith(`symbol_reused,,REUSEDCO,${date},,`)).rejects.toThrow(/row 2: REUSEDCO has no Daily Bars on both sides/);
+    await expect(buildWith(`symbol_reused,,REUSEDCO,${date},,,`)).rejects.toThrow(/row 2: REUSEDCO has no Daily Bars on both sides/);
   });
 
   it("fails for a symbol with no Daily Bars", async () => {
-    await expect(buildWith("symbol_reused,,NOSUCHCO,2025-01-13,,")).rejects.toThrow(/row 2: NOSUCHCO has no Daily Bars/);
+    await expect(buildWith("symbol_reused,,NOSUCHCO,2025-01-13,,,")).rejects.toThrow(/row 2: NOSUCHCO has no Daily Bars/);
   });
 });
 

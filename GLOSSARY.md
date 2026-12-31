@@ -73,7 +73,7 @@ _Avoid_: market capitalisation, valuation, free-float market cap
 ## Adjustments
 
 **Corporate Action**:
-A company event that changes the number or value of its shares without changing what holders own in total: split, bonus, rights issue, demerger, consolidation. Dividends are not corporate actions here.
+A company event that changes the number or value of its shares without changing what holders own in total: split, bonus, rights issue, demerger, consolidation. Only a split, bonus or consolidation changes how many shares a holder has. Dividends are not corporate actions here.
 _Avoid_: event, split (when meaning any action)
 
 **Action Interpretation**:
@@ -211,7 +211,7 @@ _Avoid_: Circuit Hit (which only needs the close to be at the limit), frozen, ha
 ## Real money
 
 **Portfolio**:
-Real money following one Strategy, with everything that has happened to it: each purchase, sale, cost and movement of cash. Its Holdings may share a demat account with shares that aren't part of it.
+Real money following one Strategy, with everything that has happened to it: each purchase, sale, cost, dividend and movement of cash, and each Corporate Action its owner confirmed. Its Holdings may share a demat account with shares that aren't part of it.
 _Avoid_: Backtest (which is simulated), account, demat
 
 **Rebalance Plan**:

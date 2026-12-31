@@ -4,7 +4,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { formatDay } from "./format";
-import { workOutPortfolio, type EntryContent } from "./portfolio";
+import { corporateActionLabel, workOutPortfolio, type EntryContent } from "./portfolio";
 
 /** Marks a SQLite file as a Portfolio: "NSEP" in ASCII. */
 const APPLICATION_ID = 0x4e534550;
@@ -23,6 +23,8 @@ const SCHEMA_UPGRADES = [
      exported_at TEXT NOT NULL,
      entry_version_count INTEGER NOT NULL -- rows of entry_version in the exported copy
    ) STRICT;`,
+  // Only new kinds of entry (#0061), which an app that doesn't know them must refuse to open.
+  "",
 ];
 const SCHEMA_VERSION = SCHEMA_UPGRADES.length;
 
@@ -201,7 +203,7 @@ function inodeOf(file: string): bigint | undefined {
   return statSync(file, { bigint: true, throwIfNoEntry: false })?.ino;
 }
 
-/** One open Portfolio. Every save keeps the versions before it, and one that oversells is refused. */
+/** One open Portfolio. Every save keeps the versions before it, and one that can't be right, such as selling more than is held, is refused. */
 export class PortfolioFile {
   readonly #db: DatabaseSync;
   readonly #file: string;
@@ -339,8 +341,24 @@ export class PortfolioFile {
 }
 
 function refusalOf(contents: EntryContent[]): string | null {
-  const [oversale] = workOutPortfolio(contents).oversales;
+  const { invalidActions, oversales } = workOutPortfolio(contents);
+  const [invalidAction] = invalidActions;
+  if (invalidAction) {
+    const { content, problem } = invalidAction;
+    const { symbol } = content.security;
+    const type = corporateActionLabel(content.kind === "demerger" ? "demerger" : content.changeType).toLowerCase();
+    switch (problem) {
+      case "notHeld":
+        return `No ${symbol} were held before ${formatDay(content.date)}, the ex-date of its ${type}`;
+      case "recordedTwice":
+        return `The ${type} of ${symbol} on ${formatDay(content.date)} is already recorded`;
+      case "allCostMoved":
+        return `The demergers of ${symbol} on ${formatDay(content.date)} would leave it no cost: they must move less than 100% together`;
+    }
+  }
+  const [oversale] = oversales;
   if (!oversale) return null;
   const { sold, symbol, date, available } = oversale;
-  return `${sold} ${symbol} sold on ${formatDay(date)}, but only ${available} held`;
+  const hint = available > 0 ? ". If a split or bonus gave you more, record that first" : "";
+  return `${sold} ${symbol} sold on ${formatDay(date)}, but only ${available} held${hint}`;
 }

@@ -5,6 +5,7 @@ const context = {
   today: "2026-12-31",
   findSecurityId: async (symbol: string, date: string) =>
     symbol === "NEW" && date < "2026-11-10" ? null : ({ INFY: "id_1", TCS: "id_2", NEW: "id_3" }[symbol] ?? null),
+  heldBefore: (securityId: string) => (securityId === "id_1" ? 100 : 0),
 };
 function form(fields: [string, string][]): FormData {
   const data = new FormData();
@@ -129,5 +130,87 @@ describe("cash", () => {
   it("refuses an unknown direction", async () => {
     const data = form([["date", "2026-12-31"], ["direction", ""], ["amount", "1"]]);
     expect(await parseEntryForm("cash", data, context)).toEqual({ errors: ["Choose added or taken out"] });
+  });
+});
+
+describe("a dividend", () => {
+  it("needs a Security and an amount", async () => {
+    expect(await parseEntryForm("dividend", form([["date", "2026-12-01"], ["symbol", "infy"], ["amount", "250.50"]]), context)).toEqual({
+      content: { kind: "dividend", date: "2026-12-01", security: { securityId: "id_1", symbol: "INFY" }, amountPaise: 25_050 },
+    });
+    expect(await parseEntryForm("dividend", form([["date", "2026-12-01"]]), context)).toEqual({
+      errors: ["Enter a symbol", "The amount must be above zero, in rupees with at most 2 decimals"],
+    });
+  });
+});
+
+describe("a split, bonus or consolidation", () => {
+  const read = (changeType: string, quantityAfter: string, more: [string, string][] = []) =>
+    parseEntryForm(
+      "shareChange",
+      form([["date", "2026-12-01"], ["symbol", "INFY"], ["changeType", changeType], ["quantityAfter", quantityAfter], ...more]),
+      context,
+    );
+
+  it("is recorded for the shares held before it", async () => {
+    expect(await read("bonus", "110", [["fractionAmount", "75.5"], ["shownHeld", "100"]])).toEqual({
+      content: {
+        kind: "shareChange",
+        date: "2026-12-01",
+        security: { securityId: "id_1", symbol: "INFY" },
+        changeType: "bonus",
+        quantityBefore: 100,
+        quantityAfter: 110,
+        fractionPaise: 7_550,
+      },
+    });
+  });
+
+  it("is refused when the page showed another number of shares held, unless that was for another date", async () => {
+    expect(await read("bonus", "300", [["shownHeld", "150"], ["shownHeldFor", "INFY 2026-12-01"]])).toEqual({
+      errors: [
+        "100 INFY were held before the ex-date, not 150: open this again from the Portfolio page and check the quantity",
+      ],
+    });
+    expect(await read("bonus", "300", [["shownHeld", "150"], ["shownHeldFor", "INFY 2026-11-30"]])).toHaveProperty("content");
+  });
+
+  it.each([
+    ["split", "50", "A split can’t turn 100 shares into 50"],
+    ["consolidation", "200", "A consolidation can’t turn 100 shares into 200"],
+    ["rights", "200", "Choose a split, bonus or consolidation"],
+    ["bonus", "0", "The new quantity must be a whole number of shares. If none are left, enter a sale for the cash you got and take out the same amount, as it went to your bank"],
+  ])("explains a %s to %s", async (type, quantity, error) => {
+    expect(await read(type, quantity)).toEqual({ errors: [error] });
+  });
+});
+
+describe("a demerger", () => {
+  const FIELDS = { date: "2026-12-01", symbol: "INFY", receivedSymbol: "NEW", quantityReceived: "50", costMovedPct: "4.68" };
+  const read = (changed: Partial<typeof FIELDS> = {}) =>
+    parseEntryForm("demerger", form(Object.entries({ ...FIELDS, ...changed })), context);
+
+  it("needs both Securities, the shares received and the part of the cost that moves", async () => {
+    expect(await read()).toEqual({
+      content: {
+        kind: "demerger",
+        date: "2026-12-01",
+        security: { securityId: "id_1", symbol: "INFY" },
+        received: { securityId: "id_3", symbol: "NEW" },
+        quantityBefore: 100,
+        quantityReceived: 50,
+        costMovedPctTenThousandths: 46_800,
+        fractionPaise: 0,
+      },
+    });
+  });
+
+  it.each([
+    [{ receivedSymbol: "INFY" }, "The shares received must be of another Security"],
+    [{ quantityReceived: "" }, "The shares received must be a whole number. If you got only cash, enter it as a dividend"],
+    [{ costMovedPct: "100" }, "The part of the cost that moves must be above 0% and below 100%, with at most 4 decimals"],
+    [{ costMovedPct: "0" }, "The part of the cost that moves must be above 0% and below 100%, with at most 4 decimals"],
+  ])("explains %o", async (changed, error) => {
+    expect(await read(changed)).toEqual({ errors: [error] });
   });
 });

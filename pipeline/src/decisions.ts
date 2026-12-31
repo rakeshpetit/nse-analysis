@@ -1,13 +1,13 @@
 import path from "node:path";
 import { parse } from "csv-parse/sync";
 import type pg from "pg";
-import { decimal, fraction, readIfExists, type Fraction } from "./adjustments";
+import { CORPORATE_ACTION_TYPES, decimal, fraction, readIfExists, type CorporateActionType, type Fraction } from "./adjustments";
 import type { Securities } from "./securities";
 
 /** Where a person's rulings live, relative to the review directory. Git-tracked, never written by the pipeline. */
 export const DECISIONS_FILE = "decisions.csv";
 
-const DECISION_COLUMNS = ["decision", "item", "symbol", "date", "factor", "note"];
+const DECISION_COLUMNS = ["decision", "item", "symbol", "date", "factor", "type", "note"];
 
 /** What every Review Decision names: a Security and a date, and the row it came from. */
 interface DecisionTarget {
@@ -32,6 +32,8 @@ export interface RejectAction extends DecisionTarget {
 export interface AddAction extends DecisionTarget {
   kind: "add_action";
   factor: Fraction;
+  type: CorporateActionType;
+  note: string;
 }
 
 /**
@@ -84,13 +86,16 @@ export async function loadDecisions(reviewDir: string | undefined): Promise<Deci
 
 function parseRow(r: Record<string, string>, where: string): Decision {
   for (const c of DECISION_COLUMNS) if (!(c in r)) throw new Error(`${where}: missing column "${c}"`);
+  if (r.type !== "" && r.decision !== "add_action") throw new Error(`${where}: only add_action takes a type`);
   switch (r.decision) {
     case "dismiss_break":
       return { kind: "dismiss_break", ...target(r, where, "break"), where };
     case "reject_action":
       return { kind: "reject_action", ...target(r, where, "no-jump"), where };
-    case "add_action":
-      return { kind: "add_action", ...target(r, where, "break"), factor: factorOf(r.factor!, where), where };
+    case "add_action": {
+      const factor = factorOf(r.factor!, where);
+      return { kind: "add_action", ...target(r, where, "break"), factor, type: typeOf(r.type!, factor, where), note: r.note!, where };
+    }
     case "confirm_demerger":
       return {
         kind: "confirm_demerger",
@@ -125,6 +130,18 @@ function factorOf(text: string, where: string): Fraction {
     const why = err instanceof Error && err.message ? err.message : `factor must be a positive number or a/b, got "${text}"`;
     throw new Error(`${where}: ${why}`);
   }
+}
+
+function typeOf(text: string, factor: Fraction, where: string): CorporateActionType {
+  const type = CORPORATE_ACTION_TYPES.find((t) => t === text);
+  if (!type) throw new Error(`${where}: type must be one of ${CORPORATE_ACTION_TYPES.join(", ")}, got "${text}"`);
+  if ((type === "split" || type === "bonus") && factor.num < factor.den) {
+    throw new Error(`${where}: a ${type} needs a factor above 1`);
+  }
+  if (type === "consolidation" && factor.num > factor.den) {
+    throw new Error(`${where}: a consolidation needs a factor below 1`);
+  }
+  return type;
 }
 
 /** An ISO date that exists on the calendar. */

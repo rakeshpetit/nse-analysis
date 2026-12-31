@@ -191,3 +191,15 @@ export async function seedFactor(db: pg.Pool, factor: SeedFactor): Promise<void>
 export async function seedBenchmarkClose(db: pg.Pool, date: string, close: number): Promise<void> {
   await db.query("INSERT INTO core.benchmark_close (trade_date, close) VALUES ($1, $2)", [date, close]);
 }
+
+/** `shareRatio` is shares held after and before; none for a rights issue or demerger. */
+export async function seedCorporateAction(
+  db: pg.Pool,
+  { id, symbol = id, exDate, type, shareRatio }: { id: string; symbol?: string; exDate: string; type: string; shareRatio?: [number, number] },
+): Promise<void> {
+  await db.query(
+    `INSERT INTO adjusted.corporate_action (security_id, symbol, ex_date, type, description, share_ratio_num, share_ratio_den)
+     VALUES ($1, $2, $3, $4, $4 || ' in NSE''s words', $5, $6)`,
+    [id, symbol, exDate, type, shareRatio?.[0] ?? null, shareRatio?.[1] ?? null],
+  );
+}

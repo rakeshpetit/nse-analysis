@@ -4,6 +4,8 @@
  */
 const PAISE_DECIMALS = 2;
 const TRADE_PRICE_DECIMALS = 4;
+const PERCENT_DECIMALS = 4;
+export const HUNDRED_PERCENT_TEN_THOUSANDTHS = 1_000_000;
 const TEN_THOUSANDTHS_PER_PAISA = 100n;
 
 // Bounded so that no value, or sum of values, is too large to be exact in a number.
@@ -39,6 +41,16 @@ export function parseTradePrice(text: string): number | null {
 export function parseShareQuantity(text: string): number | null {
   const quantity = parseDecimal(text, 0);
   return quantity !== null && quantity < QUANTITY_LIMIT ? quantity : null;
+}
+
+/** A percentage as typed, e.g. `31.15`, in ten-thousandths of a percent; null unless it is above 0 and below 100. */
+export function parsePartialPercent(text: string): number | null {
+  const percent = parseDecimal(text, PERCENT_DECIMALS);
+  return percent !== null && percent > 0 && percent < HUNDRED_PERCENT_TEN_THOUSANDTHS ? percent : null;
+}
+
+export function percentToText(percentTenThousandths: number): string {
+  return decimalText(percentTenThousandths, PERCENT_DECIMALS).replace(/\.?0+$/, "");
 }
 
 export function paiseToText(paise: number): string {

@@ -1,14 +1,16 @@
 import { Form, Link, redirect } from "react-router";
-import { getDb, portfolioMarket } from "../data.server";
+import { corporateActions, getDb, portfolioMarket } from "../data.server";
 import { localDateAndTime } from "../dates";
 import { EntryDescription } from "../EntryDescription";
 import { ExportButton } from "../ExportButton";
-import { formatDay } from "../format";
+import { formatDay, formatQuantity } from "../format";
 import { formatPaise } from "../money";
-import { cashChangePaise } from "../portfolio";
+import { CorporateActionsToCheck } from "../CorporateActionsToCheck";
+import { pendingActions } from "../pendingActions";
+import { cashChangePaise, corporateActionLabel, type OutdatedAction } from "../portfolio";
 import { requirePortfolioPath } from "../portfolioAccess.server";
 import { createPortfolioFile, openPortfolioFile, type Entry, type ExportState } from "../portfolioFile.server";
-import { firstCashDate, portfolioPerformance, tradedSecurityIds } from "../portfolioPerformance";
+import { firstCashDate, ownedSecurityIds, portfolioPerformance } from "../portfolioPerformance";
 import { PortfolioHoldings } from "../PortfolioHoldings";
 import { PortfolioSummary } from "../PortfolioSummary";
 import type { Route } from "./+types/portfolio";
@@ -29,13 +31,18 @@ export async function loader() {
   }
 
   const contents = entries.map((e) => e.content);
-  const market = await portfolioMarket(getDb(), tradedSecurityIds(contents), firstCashDate(contents));
+  const securityIds = ownedSecurityIds(contents);
+  const [market, actions] = await Promise.all([
+    portfolioMarket(getDb(), securityIds, firstCashDate(contents)),
+    corporateActions(getDb(), securityIds),
+  ]);
   entries.sort((a, b) => b.content.date.localeCompare(a.content.date) || b.id - a.id);
   const { lastExportedAt, hasUnexportedChanges } = exportState;
   return {
     missingFile: null,
     entries,
     ...portfolioPerformance(contents, market),
+    pendingActions: pendingActions(contents, actions),
     lastExportedText: lastExportedAt && formatLocalTime(lastExportedAt),
     hasUnexportedChanges,
   };
@@ -74,13 +81,23 @@ export default function PortfolioPage({ loaderData }: Route.ComponentProps) {
       <h1>Portfolio</h1>
       {entries.length > 0 && <PortfolioSummary performance={loaderData} />}
       <CashWarning cashByDate={cashByDate} />
+      <OutdatedActions actions={loaderData.outdatedActions} />
+      <CorporateActionsToCheck actions={loaderData.pendingActions} />
       <p>
         Add: <Link to="/portfolio/entries/new?kind=trades">a day’s trades</Link> ·{" "}
         <Link to="/portfolio/entries/new?kind=cash">cash added or taken out</Link> ·{" "}
-        <Link to="/portfolio/entries/new?kind=charge">another charge</Link>
+        <Link to="/portfolio/entries/new?kind=charge">another charge</Link> ·{" "}
+        <Link to="/portfolio/entries/new?kind=dividend">a dividend</Link> ·{" "}
+        <Link to="/portfolio/entries/new?kind=shareChange">a split, bonus or consolidation</Link> ·{" "}
+        <Link to="/portfolio/entries/new?kind=demerger">a demerger</Link>
       </p>
       <Backup lastExportedText={lastExportedText} hasUnexportedChanges={hasUnexportedChanges} />
-      <PortfolioHoldings held={loaderData.held} sold={loaderData.sold} priceDate={loaderData.priceDate} />
+      <PortfolioHoldings
+        held={loaderData.held}
+        sold={loaderData.sold}
+        priceDate={loaderData.priceDate}
+        pendingActions={loaderData.pendingActions}
+      />
       <h2>Entries</h2>
       {entries.length === 0 ? (
         <p>None yet. Start with the cash you added.</p>
@@ -126,7 +143,7 @@ function Backup({ lastExportedText, hasUnexportedChanges }: { lastExportedText: 
           Export as CSV
         </a>
         <Link to="/portfolio/import">Import</Link>
-        <span className={styles.lastExported}>
+        <span className={styles.aside}>
           {lastExportedText === null ? "Never exported" : `Last exported ${lastExportedText}`}
         </span>
       </div>
@@ -145,6 +162,21 @@ function CashWarning({ cashByDate }: { cashByDate: Map<string, number> }) {
       missing or wrong: check them against your broker’s statement.
     </p>
   );
+}
+
+function OutdatedActions({ actions }: { actions: OutdatedAction[] }) {
+  return actions.map(({ content, held }) => {
+    const { date, security, quantityBefore } = content;
+    const type = content.kind === "demerger" ? "demerger" : content.changeType;
+    const receivedId = content.kind === "demerger" ? content.received.securityId : "";
+    return (
+      <p key={`${security.securityId} ${date} ${type} ${receivedId}`} className={styles.warning} role="alert">
+        The {corporateActionLabel(type).toLowerCase()} of {security.symbol} on {formatDay(date)} was recorded for{" "}
+        {formatQuantity(quantityBefore)} shares, but its entries now add up to {formatQuantity(held)} before it. What it
+        gave is worked out in proportion: open that entry below, check the quantity against your demat, and save it.
+      </p>
+    );
+  });
 }
 
 function Entries({ entries, cashByDate }: { entries: Entry[]; cashByDate: Map<string, number> }) {

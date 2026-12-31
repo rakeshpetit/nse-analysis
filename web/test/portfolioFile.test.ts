@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { workOutPortfolio } from "../app/portfolio";
 import { createPortfolioFile, openPortfolioFile, type PortfolioFile } from "../app/portfolioFile.server";
-import { cash, createVersion1File, idOf, trades } from "./portfolioFixtures";
+import { cash, createVersion1File, demerger, idOf, shareChange, trades } from "./portfolioFixtures";
 
 let dir: string;
 let file: string;
@@ -91,7 +91,7 @@ describe("entries", () => {
     portfolio.add(trades("2026-12-10", "buy", 5));
 
     expect(portfolio.add(trades("2026-12-05", "sell", 8))).toEqual({
-      refusal: "8 INFY sold on 5 Dec 2026, but only 5 held",
+      refusal: "8 INFY sold on 5 Dec 2026, but only 5 held. If a split or bonus gave you more, record that first",
     });
     expect(heldIn(portfolio)).toEqual([["INFY", 10]]);
   });
@@ -102,7 +102,7 @@ describe("entries", () => {
 
     // The five sold on the 10th would no longer be there.
     expect(portfolio.add(trades("2026-12-05", "sell", 1))).toEqual({
-      refusal: "5 INFY sold on 10 Dec 2026, but only 4 held",
+      refusal: "5 INFY sold on 10 Dec 2026, but only 4 held. If a split or bonus gave you more, record that first",
     });
     expect(portfolio.add(trades("2026-11-20", "buy", 3))).toHaveProperty("id");
     expect(heldIn(portfolio)).toEqual([["INFY", 3]]);
@@ -149,6 +149,46 @@ describe("entries", () => {
     expect(() => portfolio.edit(7, cash("2026-12-01", 1))).toThrow(/No entry 7/);
     expect(() => portfolio.delete(7)).toThrow(/No entry 7/);
     expect(portfolio.versions(7)).toEqual([]);
+  });
+});
+
+describe("Corporate Actions", () => {
+  let portfolio: PortfolioFile;
+  beforeEach(() => {
+    createPortfolioFile(file);
+    portfolio = openPortfolioFile(file)!;
+    portfolio.add(trades("2026-12-01", "buy", 100));
+  });
+  afterEach(() => portfolio.close());
+
+  it("let the shares they gave be sold", () => {
+    portfolio.add(shareChange("2026-12-10", "bonus", 100, 200));
+
+    expect(portfolio.add(trades("2026-12-10", "sell", 200))).toHaveProperty("id");
+  });
+
+  it("are refused when nothing was held before the ex-date, or when recorded already", () => {
+    expect(portfolio.add(shareChange("2026-12-01", "bonus", 100, 200))).toEqual({
+      refusal: "No INFY were held before 1 Dec 2026, the ex-date of its bonus",
+    });
+    portfolio.add(shareChange("2026-12-10", "bonus", 100, 200));
+    expect(portfolio.add(shareChange("2026-12-10", "bonus", 200, 400))).toEqual({
+      refusal: "The bonus of INFY on 10 Dec 2026 is already recorded",
+    });
+  });
+
+  it("are refused when several demergers would move the whole cost", () => {
+    portfolio.add(demerger("2026-12-10", "INFY", { symbol: "NEWCO", quantity: 5, costMovedPct: 60 }));
+
+    expect(portfolio.add(demerger("2026-12-10", "INFY", { symbol: "OTHERCO", quantity: 5, costMovedPct: 40 }))).toEqual({
+      refusal: "The demergers of INFY on 10 Dec 2026 would leave it no cost: they must move less than 100% together",
+    });
+  });
+
+  it("keep the purchase they rest on from being deleted", () => {
+    portfolio.add(demerger("2026-12-10", "INFY", { symbol: "NEWCO", quantity: 5, costMovedPct: 10 }));
+
+    expect(portfolio.delete(1)).toEqual({ refusal: "No INFY were held before 10 Dec 2026, the ex-date of its demerger" });
   });
 });
 

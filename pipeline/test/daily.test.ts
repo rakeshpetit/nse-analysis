@@ -23,7 +23,7 @@ beforeAll(async () => {
   await fs.mkdir(path.join(scratch, "review"));
   await fs.writeFile(
     path.join(scratch, "review", "decisions.csv"),
-    "decision,item,symbol,date,factor,note\nreject_action,,HDFCBANK,2025-08-26,,listed in error\n",
+    "decision,item,symbol,date,factor,type,note\nreject_action,,HDFCBANK,2025-08-26,,,listed in error\n",
   );
   opts = {
     filesDir: path.join(fixtures, "adjust"),

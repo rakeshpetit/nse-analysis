@@ -4,7 +4,7 @@
   list-style: none;
 }
 
-.tradeValue {
+.detail {
   display: block;
   color: var(--muted);
   font-size: 0.875rem;

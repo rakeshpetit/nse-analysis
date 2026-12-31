@@ -15,7 +15,7 @@ const adjustReference = path.join(fixtures, "reference");
 const jumpsFiles = path.join(fixtures, "jumps/bars");
 const jumpsReference = path.join(fixtures, "jumps/reference");
 
-const HEADER = "decision,item,symbol,date,factor,note";
+const HEADER = "decision,item,symbol,date,factor,type,note";
 
 let t: TestDb;
 const scratch: string[] = [];
@@ -69,7 +69,7 @@ describe("dismiss_break", () => {
     const undecidedCloses = await adjustedCloses("UPCO");
     expect(await reviewIds(jumpsReference)).toContain("break:UPCO:2024-10-11");
 
-    const reviewDir = await reviewDirWith("dismiss_break,break:UPCO:2024-10-11,,,,F&O stock with no price band");
+    const reviewDir = await reviewDirWith("dismiss_break,break:UPCO:2024-10-11,,,,,F&O stock with no price band");
     await loadAndBuild(jumpsFiles, jumpsReference, reviewDir);
 
     expect(await breaksOf()).not.toContain("UPCO 2024-10-11");
@@ -92,7 +92,7 @@ describe("reject_action", () => {
     expect(await factorsOf("RELIANCE")).toEqual(["2024-10-28 2"]);
     expect(await adjustedCloses("RELIANCE")).toEqual([1327.85, 1332.1]);
 
-    const reviewDir = await reviewDirWith("reject_action,,RELIANCE,2024-10-28,,NSE listed it in error");
+    const reviewDir = await reviewDirWith("reject_action,,RELIANCE,2024-10-28,,,NSE listed it in error");
     await loadAndBuild(adjustFiles, adjustReference, reviewDir);
 
     expect(await factorsOf("RELIANCE")).toEqual([]);
@@ -100,13 +100,13 @@ describe("reject_action", () => {
   });
 
   it("can name the action by the ID of its review item", async () => {
-    const reviewDir = await reviewDirWith("reject_action,no-jump:RELIANCE:2024-10-28,,,,");
+    const reviewDir = await reviewDirWith("reject_action,no-jump:RELIANCE:2024-10-28,,,,,");
     await loadAndBuild(adjustFiles, adjustReference, reviewDir);
     expect(await factorsOf("RELIANCE")).toEqual([]);
   });
 
   it("leaves other actions alone", async () => {
-    const reviewDir = await reviewDirWith("reject_action,,RELIANCE,2024-10-28,,");
+    const reviewDir = await reviewDirWith("reject_action,,RELIANCE,2024-10-28,,,");
     await loadAndBuild(adjustFiles, adjustReference, reviewDir);
     expect(await factorsOf("SUNEX")).toEqual(["2024-11-03 2"]);
   });
@@ -119,7 +119,7 @@ describe("add_action", () => {
     expect(await breaksOf()).toContain("RELIANCE 2024-10-28");
     expect(await adjustedCloses("RELIANCE")).toEqual([2655.7, 1332.1]);
 
-    const reviewDir = await reviewDirWith("add_action,,RELIANCE,2024-10-28,2,Bonus 1:1 missing from the NSE list");
+    const reviewDir = await reviewDirWith("add_action,,RELIANCE,2024-10-28,2,bonus,Bonus 1:1 missing from the NSE list");
     await loadAndBuild(adjustFiles, reference, reviewDir);
 
     expect(await breaksOf()).not.toContain("RELIANCE 2024-10-28");
@@ -133,13 +133,13 @@ describe("add_action", () => {
 
   it("can name the break by the ID of its review item, and give the factor as a fraction", async () => {
     const reference = await referenceWithoutBonus();
-    const reviewDir = await reviewDirWith("add_action,break:RELIANCE:2024-10-28,,,4/2,");
+    const reviewDir = await reviewDirWith("add_action,break:RELIANCE:2024-10-28,,,4/2,split,");
     await loadAndBuild(adjustFiles, reference, reviewDir);
     expect(await factorsOf("RELIANCE")).toEqual(["2024-10-28 2"]);
   });
 
   it("multiplies with an action NSE lists on the same ex-date", async () => {
-    const reviewDir = await reviewDirWith("add_action,,RELIANCE,2024-10-28,1.5,");
+    const reviewDir = await reviewDirWith("add_action,,RELIANCE,2024-10-28,1.5,split,");
     await loadAndBuild(adjustFiles, adjustReference, reviewDir);
     expect(await factorsOf("RELIANCE")).toEqual(["2024-10-28 3"]);
   });
@@ -151,7 +151,7 @@ describe("review after decisions", () => {
     expect(before.pendingTexts).toEqual(["Bonus 7:3"]);
     expect(await reviewIds(adjustReference)).toContainEqual(expect.stringMatching(/^no-interpretation:/));
 
-    const reviewDir = await reviewDirWith("reject_action,,UNKNOWNCO,2024-10-29,,");
+    const reviewDir = await reviewDirWith("reject_action,,UNKNOWNCO,2024-10-29,,,");
     const after = await loadAndBuild(adjustFiles, adjustReference, reviewDir);
     expect(after.pendingTexts).toEqual([]);
     expect(after.skippedActions.map((a) => a.symbol)).not.toContain("UNKNOWNCO");
@@ -161,21 +161,26 @@ describe("review after decisions", () => {
 
 describe("a decision that does not apply", () => {
   const cases: [string, string, RegExp][] = [
-    ["dismisses a break that does not exist", "dismiss_break,break:STEADYCO:2024-10-11,,,,", /row 2.*STEADYCO.*2024-10-11/],
-    ["dismisses a break for an unknown symbol", "dismiss_break,,NOSUCH,2024-10-11,,", /row 2.*NOSUCH/],
-    ["rejects an action by the ID of a review item that is not there", "reject_action,no-jump:UPCO:2024-10-11,,,,", /row 2.*UPCO.*2024-10-11/],
-    ["rejects an action NSE does not list", "reject_action,,UPCO,2024-10-11,,", /row 2.*UPCO.*2024-10-11/],
-    ["adds an action for an unknown symbol", "add_action,,NOSUCH,2024-10-11,2,", /row 2.*NOSUCH/],
-    ["adds an action outside the Security's bars", "add_action,,UPCO,2024-12-25,2,", /row 2.*UPCO/],
-    ["has an unknown decision", "delete_bar,,UPCO,2024-10-11,,", /row 2.*unknown decision "delete_bar"/],
-    ["names both an item and a symbol", "dismiss_break,break:UPCO:2024-10-11,UPCO,2024-10-11,,", /row 2.*not both/],
-    ["names neither an item nor a symbol and date", "dismiss_break,,UPCO,,,", /row 2.*item ID, or both symbol and date/],
-    ["uses the wrong kind of item ID", "dismiss_break,no-jump:UPCO:2024-10-11,,,,", /row 2.*"break:SYMBOL:DATE"/],
-    ["has an impossible date", "dismiss_break,,UPCO,2024-02-31,,", /row 2.*YYYY-MM-DD/],
-    ["adds an action with no factor", "add_action,,UPCO,2024-10-11,,", /row 2.*factor/],
-    ["adds an action with a nonsense factor", "add_action,,UPCO,2024-10-11,double,", /row 2.*factor/],
-    ["adds an action with a zero factor", "add_action,,UPCO,2024-10-11,0/5,", /row 2.*factor/],
-    ["adds an action with a factor of 1", "add_action,,UPCO,2024-10-11,3/3,", /row 2.*factor of 1/],
+    ["dismisses a break that does not exist", "dismiss_break,break:STEADYCO:2024-10-11,,,,,", /row 2.*STEADYCO.*2024-10-11/],
+    ["dismisses a break for an unknown symbol", "dismiss_break,,NOSUCH,2024-10-11,,,", /row 2.*NOSUCH/],
+    ["rejects an action by the ID of a review item that is not there", "reject_action,no-jump:UPCO:2024-10-11,,,,,", /row 2.*UPCO.*2024-10-11/],
+    ["rejects an action NSE does not list", "reject_action,,UPCO,2024-10-11,,,", /row 2.*UPCO.*2024-10-11/],
+    ["adds an action for an unknown symbol", "add_action,,NOSUCH,2024-10-11,2,split,", /row 2.*NOSUCH/],
+    ["adds an action outside the Security's bars", "add_action,,UPCO,2024-12-25,2,split,", /row 2.*UPCO/],
+    ["has an unknown decision", "delete_bar,,UPCO,2024-10-11,,,", /row 2.*unknown decision "delete_bar"/],
+    ["names both an item and a symbol", "dismiss_break,break:UPCO:2024-10-11,UPCO,2024-10-11,,,", /row 2.*not both/],
+    ["names neither an item nor a symbol and date", "dismiss_break,,UPCO,,,,", /row 2.*item ID, or both symbol and date/],
+    ["uses the wrong kind of item ID", "dismiss_break,no-jump:UPCO:2024-10-11,,,,,", /row 2.*"break:SYMBOL:DATE"/],
+    ["has an impossible date", "dismiss_break,,UPCO,2024-02-31,,,", /row 2.*YYYY-MM-DD/],
+    ["adds an action with no factor", "add_action,,UPCO,2024-10-11,,split,", /row 2.*factor/],
+    ["adds an action with a nonsense factor", "add_action,,UPCO,2024-10-11,double,split,", /row 2.*factor/],
+    ["adds an action with a zero factor", "add_action,,UPCO,2024-10-11,0/5,split,", /row 2.*factor/],
+    ["adds an action without its type", "add_action,,UPCO,2024-10-11,2,,", /row 2.*type/],
+    ["adds an action of an unknown type", "add_action,,UPCO,2024-10-11,2,merger,", /row 2.*type.*"merger"/],
+    ["adds a split that lowers the number of shares", "add_action,,UPCO,2024-10-11,1/2,split,", /row 2.*split.*above 1/],
+    ["adds a consolidation that raises the number of shares", "add_action,,UPCO,2024-10-11,2,consolidation,", /row 2.*consolidation.*below 1/],
+    ["gives a type to another decision", "dismiss_break,break:UPCO:2024-10-11,,,,split,", /row 2.*only add_action takes a type/],
+    ["adds an action with a factor of 1", "add_action,,UPCO,2024-10-11,3/3,split,", /row 2.*factor of 1/],
   ];
 
   it.each(cases)("fails the build when it %s", async (_name, row, message) => {
@@ -184,7 +189,7 @@ describe("a decision that does not apply", () => {
   });
 
   it("names the row that is wrong when several are fine", async () => {
-    const reviewDir = await reviewDirWith("dismiss_break,break:UPCO:2024-10-11,,,,", "dismiss_break,break:NOSUCH:2024-10-11,,,,");
+    const reviewDir = await reviewDirWith("dismiss_break,break:UPCO:2024-10-11,,,,,", "dismiss_break,break:NOSUCH:2024-10-11,,,,,");
     await expect(loadAndBuild(jumpsFiles, jumpsReference, reviewDir)).rejects.toThrow(/row 3.*NOSUCH/);
   });
 
@@ -198,13 +203,13 @@ describe("a decision that does not apply", () => {
   it("leaves the previous build untouched", async () => {
     await loadAndBuild(jumpsFiles, jumpsReference);
     const before = await breaksOf();
-    const reviewDir = await reviewDirWith("dismiss_break,break:UPCO:2024-10-11,,,,", "dismiss_break,break:NOSUCH:2024-10-11,,,,");
+    const reviewDir = await reviewDirWith("dismiss_break,break:UPCO:2024-10-11,,,,,", "dismiss_break,break:NOSUCH:2024-10-11,,,,,");
     await expect(build(t.db, { startDate: START_DATE, referenceDir: jumpsReference, reviewDir })).rejects.toThrow();
     expect(await breaksOf()).toEqual(before);
   });
 
   it("fails when the same thing is decided twice", async () => {
-    const reviewDir = await reviewDirWith("dismiss_break,break:UPCO:2024-10-11,,,,", "dismiss_break,,UPCO,2024-10-11,,again");
+    const reviewDir = await reviewDirWith("dismiss_break,break:UPCO:2024-10-11,,,,,", "dismiss_break,,UPCO,2024-10-11,,,again");
     await expect(loadAndBuild(jumpsFiles, jumpsReference, reviewDir)).rejects.toThrow(/row 3.*already decided on row 2/);
   });
 });
@@ -223,9 +228,9 @@ describe("the database holds nothing that is not in git", () => {
     const undecided = await snapshot();
 
     const reviewDir = await reviewDirWith(
-      "add_action,,RELIANCE,2024-10-28,2,",
-      "reject_action,,SUNEX,2024-11-03,,",
-      "dismiss_break,break:SUNEX:2024-11-04,,,,",
+      "add_action,,RELIANCE,2024-10-28,2,split,",
+      "reject_action,,SUNEX,2024-11-03,,,",
+      "dismiss_break,break:SUNEX:2024-11-04,,,,,",
     );
     await loadAndBuild(adjustFiles, reference, reviewDir);
     expect(await snapshot()).not.toEqual(undecided);

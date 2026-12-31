@@ -4,6 +4,7 @@ import {
   barsAroundFrom,
   writePendingFile,
   type AdjustmentPlan,
+  type TypedAction,
   type RejectedInterpretation,
   type SkippedAction,
 } from "./adjustments";
@@ -203,6 +204,27 @@ const ADJUST_BARS = `
     ) next_ex_date
   ) f`;
 
+export async function writeCorporateActions(client: pg.PoolClient, actions: TypedAction[]): Promise<void> {
+  await client.query("TRUNCATE adjusted.corporate_action");
+  await client.query(
+    `INSERT INTO adjusted.corporate_action (security_id, symbol, ex_date, type, description, share_ratio_num, share_ratio_den)
+     SELECT a.security_id,
+            (SELECT s.symbol FROM core.security_symbol s
+             WHERE s.security_id = a.security_id AND s.from_date <= a.ex_date ORDER BY s.from_date DESC LIMIT 1),
+            a.ex_date, a.type, a.description, a.share_ratio_num, a.share_ratio_den
+     FROM unnest($1::text[], $2::date[], $3::text[], $4::text[], $5::numeric[], $6::numeric[])
+       AS a(security_id, ex_date, type, description, share_ratio_num, share_ratio_den)`,
+    [
+      actions.map((a) => a.securityId),
+      actions.map((a) => a.exDate),
+      actions.map((a) => a.type),
+      actions.map((a) => a.description.trim()),
+      actions.map((a) => a.shareRatio?.num.toString() ?? null),
+      actions.map((a) => a.shareRatio?.den.toString() ?? null),
+    ],
+  );
+}
+
 async function buildAdjusted(client: pg.PoolClient, plan: AdjustmentPlan): Promise<void> {
   await client.query("TRUNCATE adjusted.daily_bar, adjusted.adjustment_factor");
   await client.query(
@@ -226,6 +248,7 @@ async function buildAdjusted(client: pg.PoolClient, plan: AdjustmentPlan): Promi
       plan.factors.map((f) => f.jump.den.toString()),
     ],
   );
+  await writeCorporateActions(client, plan.typedActions);
   await client.query(ADJUST_BARS);
 }
 
@@ -386,7 +409,7 @@ async function assertNoConflicts(client: pg.PoolClient, startDate: string): Prom
  */
 export async function build(db: Db, opts: BuildOptions): Promise<BuildResult> {
   const decisions = await loadDecisions(opts.reviewDir);
-  let plan: AdjustmentPlan = { factors: [], skipped: [], pendingTexts: [], rejected: [], pendingDemergers: [], dividends: [], rightsIssues: [] };
+  let plan: AdjustmentPlan = { factors: [], typedActions: [], skipped: [], pendingTexts: [], rejected: [], pendingDemergers: [], dividends: [], rightsIssues: [] };
   const result = await withTransaction(db, async (client) => {
     await assertNoConflicts(client, opts.startDate);
     await client.query("TRUNCATE core.security, core.security_symbol, core.security_name, core.daily_bar, core.daily_bar_flag, core.issue_size, core.benchmark_close");

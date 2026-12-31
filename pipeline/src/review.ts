@@ -102,7 +102,7 @@ const price = (text: string) => Number(text).toFixed(2);
 async function demergerItems(db: Db, plan: AdjustmentPlan): Promise<ReviewItem[]> {
   const items: ReviewItem[] = [];
   for (const d of plan.pendingDemergers) {
-    const confirm = `confirm with "confirm_demerger,demerger:${d.symbol}:${d.exDate},,,<factor>,<note>" (leave factor blank to accept the estimate)`;
+    const confirm = `confirm with "confirm_demerger,demerger:${d.symbol}:${d.exDate},,,<factor>,,<note>" (leave factor blank to accept the estimate)`;
     const head = `${d.symbol} demerger going ex on ${d.exDate}`;
     const estimated = d.estimate && d.prev && d.next;
     items.push({
@@ -140,8 +140,8 @@ async function renameItems(db: Db, referenceDir: string, decisions: Decision[]):
         detail: [
           `Close ${price(r.lastClose)}, then open ${price(r.firstOpen)} (${change}, unadjusted)`,
           `ISINs: ${r.oldIsins.join(", ")}, then ${r.newIsins.join(", ")}`,
-          `if the price carries on: "symbol_renamed,${id},,,,<note>"`,
-          `if the shares were cancelled or relisted at another price: "reject_rename,${id},,,,<note>"`,
+          `if the price carries on: "symbol_renamed,${id},,,,,<note>"`,
+          `if the shares were cancelled or relisted at another price: "reject_rename,${id},,,,,<note>"`,
         ],
         symbol: r.newSymbol,
         date: r.firstDate,
@@ -157,7 +157,7 @@ function splitHints(symbol: string, date: string, prevClose: number, open: numbe
   if (ratio === undefined) return [];
   return [
     `looks like a ${ratio}:1 split (previous close ÷ open = ${observed.toFixed(2)}): ` +
-      `"add_action,break:${symbol}:${date},,,${ratio},${ratio}:1 split missing from NSE list"`,
+      `"add_action,break:${symbol}:${date},,,${ratio},split,${ratio}:1 split missing from NSE list"`,
   ];
 }
 
@@ -175,7 +175,7 @@ function breakWording(symbol: string, date: string, prevDate: string, gapDays: n
     summary: `${symbol} resumed trading on ${date} after ${gapDays} days, at a price no applied Corporate Action explains`,
     hints: [
       `${gapDays} days since the previous Daily Bar (${prevDate})`,
-      `if the symbol now belongs to another company: "symbol_reused,break:${symbol}:${date},,,,<note>"`,
+      `if the symbol now belongs to another company: "symbol_reused,break:${symbol}:${date},,,,,<note>"`,
     ],
   };
 }

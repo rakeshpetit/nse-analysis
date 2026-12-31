@@ -74,7 +74,7 @@ afterAll(async () => {
 });
 
 async function buildWith(...rows: string[]) {
-  await fs.writeFile(path.join(reviewDir, "decisions.csv"), ["decision,item,symbol,date,factor,note", ...rows].join("\n") + "\n");
+  await fs.writeFile(path.join(reviewDir, "decisions.csv"), ["decision,item,symbol,date,factor,type,note", ...rows].join("\n") + "\n");
   await build(t.db, { startDate: START_DATE, referenceDir, reviewDir, factorStartDate: "2024-10-01" });
 }
 
@@ -123,7 +123,7 @@ describe("the Universe", () => {
 
 describe("symbol_renamed", () => {
   it("makes one Security of the two symbols", async () => {
-    await buildWith(`symbol_renamed,${RENAME},,,,`);
+    await buildWith(`symbol_renamed,${RENAME},,,,,`);
     expect(await securityOf("NEWNAME")).toEqual(await securityOf("OLDNAME"));
     expect((await renameItems()).map((i) => i.id)).not.toContain(RENAME);
   });
@@ -133,14 +133,14 @@ describe("symbol_renamed", () => {
     ["the old symbol never traded", "rename:NOSUCHCO:NEWNAME:2024-10-09"],
     ["the new symbol never traded", "rename:OLDNAME:NOSUCHCO:2024-10-09"],
   ])("fails when %s", async (_, item) => {
-    await expect(buildWith(`symbol_renamed,${item},,,,`)).rejects.toThrow(/row 2: needs a Daily Bar of/);
+    await expect(buildWith(`symbol_renamed,${item},,,,,`)).rejects.toThrow(/row 2: needs a Daily Bar of/);
   });
 
   it("fails when both symbols traded on one day", async () => {
-    await expect(buildWith("symbol_renamed,rename:BOTHA:BOTHB:2024-10-09,,,,")).rejects.toThrow(/2024-10-09.*BOTHA.*BOTHB/s);
+    await expect(buildWith("symbol_renamed,rename:BOTHA:BOTHB:2024-10-09,,,,,")).rejects.toThrow(/2024-10-09.*BOTHA.*BOTHB/s);
   });
 
-  it.each(["symbol_renamed,,NEWNAME,2024-10-09,,", "symbol_renamed,break:NEWNAME:2024-10-09,,,,", "reject_rename,rename:OLDNAME:NEWNAME,,,,"])(
+  it.each(["symbol_renamed,,NEWNAME,2024-10-09,,,", "symbol_renamed,break:NEWNAME:2024-10-09,,,,,", "reject_rename,rename:OLDNAME:NEWNAME,,,,,"])(
     "needs both symbols and the date: %s",
     async (row) => {
       await expect(buildWith(row)).rejects.toThrow(/needs a "rename:OLD:NEW:DATE" item ID/);
@@ -150,12 +150,12 @@ describe("symbol_renamed", () => {
 
 describe("reject_rename", () => {
   it("stops listing the pair and keeps two Securities", async () => {
-    await buildWith(`reject_rename,${RENAME},,,,`);
+    await buildWith(`reject_rename,${RENAME},,,,,`);
     expect((await renameItems()).map((i) => i.id)).not.toContain(RENAME);
     expect(await securityOf("NEWNAME")).not.toEqual(await securityOf("OLDNAME"));
   });
 
   it("fails for a pair that does not exist", async () => {
-    await expect(buildWith("reject_rename,rename:OLDNAME:NOSUCHCO:2024-10-09,,,,")).rejects.toThrow(/row 2: needs a Daily Bar of/);
+    await expect(buildWith("reject_rename,rename:OLDNAME:NOSUCHCO:2024-10-09,,,,,")).rejects.toThrow(/row 2: needs a Daily Bar of/);
   });
 });

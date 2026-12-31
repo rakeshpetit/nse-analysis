@@ -1,18 +1,31 @@
 import { isCalendarDate } from "./dates";
-import { formatDay } from "./format";
-import { parsePaise, parseTradePrice, parseShareQuantity } from "./money";
+import { formatDay, formatQuantity } from "./format";
+import { parsePaise, parsePartialPercent, parseTradePrice, parseShareQuantity } from "./money";
 import {
+  CORPORATE_ACTIONS,
+  corporateActionLabel,
   DAY_CHARGES,
   SEPARATE_CHARGES,
+  SHARE_CHANGES,
+  type CorporateActionType,
   type DayCharges,
   type DayChargeType,
   type EntryContent,
   type EntryKind,
   type PickedSecurity,
+  type ShareChangeType,
   type Trade,
 } from "./portfolio";
 
-export const ENTRY_KINDS = ["trades", "charge", "cash"] as const satisfies EntryKind[];
+export const ENTRY_KINDS = [
+  "trades",
+  "charge",
+  "cash",
+  "dividend",
+  "shareChange",
+  "demerger",
+  "dismissedAction",
+] as const satisfies EntryKind[];
 
 // Catches a mistyped year, which would count as cash or shares held ever since.
 const EARLIEST_ENTRY_DATE = "2000-01-01";
@@ -25,6 +38,8 @@ interface FormContext {
   /** YYYY-MM-DD. */
   today: string;
   findSecurityId(symbol: string, date: string): Promise<string | null>;
+  /** How many shares a Corporate Action with this ex-date changes. */
+  heldBefore(securityId: string, exDate: string, type: CorporateActionType): number;
 }
 
 export type ParsedEntry = { content: EntryContent } | { errors: string[] };
@@ -51,6 +66,20 @@ export async function parseEntryForm(kind: EntryKind, form: FormData, context: F
     const amountPaise = parsePaise(text(form, "amount"));
     if (!amountPaise) errors.push("The amount must be above zero, in rupees with at most 2 decimals");
     return amountPaise ?? 0;
+  };
+
+  const readSecurity = async (field: string, ask: string): Promise<PickedSecurity | null> => {
+    const symbol = text(form, field);
+    const security = symbol === "" ? ask : await findSecurity(symbol);
+    if (typeof security !== "string") return security;
+    errors.push(security[0]!.toUpperCase() + security.slice(1));
+    return null;
+  };
+  const readFractionPaise = (): number => {
+    const typed = text(form, "fractionAmount");
+    const paise = typed === "" ? 0 : parsePaise(typed);
+    if (paise === null) errors.push("The cash for a fraction must be in rupees, with at most 2 decimals");
+    return paise ?? 0;
   };
 
   let content: EntryContent;
@@ -81,8 +110,81 @@ export async function parseEntryForm(kind: EntryKind, form: FormData, context: F
       content = { kind, date, direction, amountPaise };
       break;
     }
+    case "dividend": {
+      const security = await readSecurity("symbol", "enter a symbol");
+      const amountPaise = readAmount();
+      if (!security) return { errors };
+      content = { kind, date, security, amountPaise };
+      break;
+    }
+    case "shareChange": {
+      const security = await readSecurity("symbol", "enter a symbol");
+      const changeType = SHARE_CHANGES.find((c) => c.type === text(form, "changeType"))?.type;
+      if (!changeType) errors.push("Choose a split, bonus or consolidation");
+      const quantityAfter = parseShareQuantity(text(form, "quantityAfter"));
+      if (!quantityAfter) {
+        errors.push("The new quantity must be a whole number of shares. If none are left, enter a sale for the cash you got and take out the same amount, as it went to your bank");
+      }
+      const fractionPaise = readFractionPaise();
+      if (!security || !changeType || !quantityAfter) return { errors };
+      const quantityBefore = context.heldBefore(security.securityId, date, changeType);
+      const problem =
+        heldProblem(form, security.symbol, quantityBefore) ?? shareChangeProblem(changeType, quantityBefore, quantityAfter);
+      if (problem) errors.push(problem);
+      content = { kind, date, security, changeType, quantityBefore, quantityAfter, fractionPaise };
+      break;
+    }
+    case "demerger": {
+      const security = await readSecurity("symbol", "enter the symbol of the company that demerged");
+      const received = await readSecurity("receivedSymbol", "enter the symbol of the shares you received");
+      if (security && security.securityId === received?.securityId) {
+        errors.push("The shares received must be of another Security");
+      }
+      const quantityReceived = parseShareQuantity(text(form, "quantityReceived"));
+      if (!quantityReceived) errors.push("The shares received must be a whole number. If you got only cash, enter it as a dividend");
+      const costMovedPctTenThousandths = parsePartialPercent(text(form, "costMovedPct"));
+      if (!costMovedPctTenThousandths) {
+        errors.push("The part of the cost that moves must be above 0% and below 100%, with at most 4 decimals");
+      }
+      const fractionPaise = readFractionPaise();
+      if (!security || !received || !quantityReceived || !costMovedPctTenThousandths) return { errors };
+      const quantityBefore = context.heldBefore(security.securityId, date, "demerger");
+      const problem = heldProblem(form, security.symbol, quantityBefore);
+      if (problem) errors.push(problem);
+      content = { kind, date, security, received, quantityBefore, quantityReceived, costMovedPctTenThousandths, fractionPaise };
+      break;
+    }
+    case "dismissedAction": {
+      const security = await readSecurity("symbol", "enter a symbol");
+      const actionType = CORPORATE_ACTIONS.find((a) => a.type === text(form, "actionType"))?.type;
+      if (!actionType) errors.push("Choose a type of Corporate Action");
+      if (!security || !actionType) return { errors };
+      content = { kind, date, security, actionType };
+      break;
+    }
   }
   return errors.length > 0 ? { errors } : { content };
+}
+
+/** Which Holding a page's `shownHeld` was about, as the owner may then type another date or symbol. */
+export function shownHeldFor(date: string, symbol: string): string {
+  return `${symbol.toUpperCase()} ${date}`;
+}
+
+function heldProblem(form: FormData, symbol: string, held: number): string | null {
+  if (held <= 0) return `No ${symbol} were held before the ex-date`;
+  const shownHeld = text(form, "shownHeld");
+  if (shownHeld === "" || Number(shownHeld) === held) return null;
+  if (text(form, "shownHeldFor") !== shownHeldFor(text(form, "date"), symbol)) return null;
+  return `${formatQuantity(held)} ${symbol} were held before the ex-date, not ${formatQuantity(Number(shownHeld))}: open this again from the Portfolio page and check the quantity`;
+}
+
+function shareChangeProblem(changeType: ShareChangeType, before: number, after: number): string | null {
+  const type = corporateActionLabel(changeType).toLowerCase();
+  if (changeType === "consolidation" ? after > before : after < before) {
+    return `A ${type} can’t turn ${formatQuantity(before)} shares into ${formatQuantity(after)}`;
+  }
+  return null;
 }
 
 async function readTrades(

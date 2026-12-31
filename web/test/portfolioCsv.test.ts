@@ -5,7 +5,7 @@ import { portfolioCsv } from "../app/portfolioCsv";
 
 const HEADER =
   "Entry,Date,What,Symbol,Security ID,Quantity,Price,Value,Brokerage,Exchange transaction charges,Clearing charges," +
-  "CGST,SGST,IGST,Securities transaction tax,SEBI turnover fees,Stamp duty,Other,Cash in or out";
+  "CGST,SGST,IGST,Securities transaction tax,SEBI turnover fees,Stamp duty,Other,Paid to your bank,Cash in or out";
 
 const csvOf = (...contents: EntryContent[]) => portfolioCsv(contents.map((content, i) => ({ id: i + 1, content })));
 
@@ -24,8 +24,8 @@ describe("the CSV of a Portfolio", () => {
     expect(csvOf(day)).toBe(
       [
         HEADER,
-        "1,2026-12-01,Bought,INFY,ID1,10,100.1234,1001.23,20.01,,,,,,0.02,,,,-1021.26",
-        "1,2026-12-01,Sold,M&M,ID2,5,200.00,1000.00,19.99,,,,,,0.01,,,,980.00",
+        "1,2026-12-01,Bought,INFY,ID1,10,100.1234,1001.23,20.01,,,,,,0.02,,,,,-1021.26",
+        "1,2026-12-01,Sold,M&M,ID2,5,200.00,1000.00,19.99,,,,,,0.01,,,,,980.00",
         "",
       ].join("\r\n"),
     );
@@ -42,10 +42,29 @@ describe("the CSV of a Portfolio", () => {
     ).toBe(
       [
         HEADER,
-        "4,2026-12-01,Cash added,,,,,,,,,,,,,,,,123456.78",
-        "3,2026-12-02,Cash taken out,,,,,,,,,,,,,,,,-1.00",
-        "1,2026-12-03,DP charge,INFY,ID1,,,,,,,,,,,,,,-15.93",
-        "2,2026-12-03,Account fee,,,,,,,,,,,,,,,,-0.05",
+        "4,2026-12-01,Cash added,,,,,,,,,,,,,,,,,123456.78",
+        "3,2026-12-02,Cash taken out,,,,,,,,,,,,,,,,,-1.00",
+        "1,2026-12-03,DP charge,INFY,ID1,,,,,,,,,,,,,,,-15.93",
+        "2,2026-12-03,Account fee,,,,,,,,,,,,,,,,,-0.05",
+        "",
+      ].join("\r\n"),
+    );
+  });
+
+  it("keeps what was paid to the bank out of the cash", () => {
+    const security = { securityId: "ID1", symbol: "INFY" };
+    expect(
+      csvOf(
+        { kind: "dividend", date: "2026-12-01", security, amountPaise: 25_050 },
+        { kind: "shareChange", date: "2026-12-02", security, changeType: "bonus", quantityBefore: 5, quantityAfter: 7, fractionPaise: 6_000 },
+        { kind: "dismissedAction", date: "2026-12-03", security, actionType: "rights" },
+      ),
+    ).toBe(
+      [
+        HEADER,
+        "1,2026-12-01,Dividend,INFY,ID1,,,,,,,,,,,,,,250.50,0.00",
+        "2,2026-12-02,Bonus: 5 became 7,INFY,ID1,,,,,,,,,,,,,,60.00,0.00",
+        "3,2026-12-03,Rights issue dismissed,INFY,ID1,,,,,,,,,,,,,,,0.00",
         "",
       ].join("\r\n"),
     );
