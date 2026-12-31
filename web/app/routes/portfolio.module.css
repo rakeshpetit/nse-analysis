@@ -1,9 +1,3 @@
-.cash strong {
-  margin-left: 0.5rem;
-  font-size: 1.5rem;
-  font-variant-numeric: tabular-nums;
-}
-
 .belowZero,
 .errors {
   color: var(--down);
@@ -31,6 +25,48 @@
 .lastExported {
   color: var(--muted);
   font-size: 0.875rem;
+}
+
+.measures {
+  composes: measures from "./market-health.module.css";
+  /* Fits ₹99,99,999.99. */
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: 0.5rem 2rem;
+}
+
+.summary h2 {
+  margin: 0.5rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.amounts {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 0.25rem;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.amounts dt {
+  color: var(--muted);
+}
+
+.amounts dd {
+  margin: 0;
+  padding-left: 1rem;
+  text-align: right;
+}
+
+.amounts .total {
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--line);
+  color: inherit;
+  font-weight: 600;
 }
 
 .row {

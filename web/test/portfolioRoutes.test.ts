@@ -10,7 +10,7 @@ import * as portfolioCsvRoute from "../app/routes/portfolio-csv";
 import * as portfolioEntry from "../app/routes/portfolio-entry";
 import * as portfolioExport from "../app/routes/portfolio-export";
 import * as portfolioImport from "../app/routes/portfolio-import";
-import { createTestDb, seedSymbolHistory, type TestDb } from "./testDb";
+import { createTestDb, seedBar, seedBenchmarkClose, seedSymbolHistory, type TestDb } from "./testDb";
 
 let t: TestDb;
 const originalEnv = { DATABASE_URL: process.env.DATABASE_URL, PORTFOLIO_FILE: process.env.PORTFOLIO_FILE };
@@ -185,6 +185,32 @@ describe("entries", () => {
     expect(await statusOf(() => loadEntry("x"))).toBe(404);
     expect(await statusOf(() => loadEntry("new", "?kind=x"))).toBe(404);
     expect(await statusOf(() => submitEntry("7", [["intent", "delete"]]))).toBe(404);
+  });
+});
+
+describe("performance", () => {
+  beforeEach(start);
+
+  it("counts a Holding at cost, and says it has no close, until there are prices", async () => {
+    await submitEntry("new", TRADES, "?kind=trades");
+
+    expect(await load()).toMatchObject({ priceDate: null, held: [{ lastClose: null, valuePaise: 100_105 }] });
+  });
+
+  it("values Holdings at the latest close and moves the same money through the Nifty 50", async () => {
+    await seedBar(t.writer, { id: "ID1", symbol: "INFY", date: "2026-12-30", close: 110 });
+    await seedBenchmarkClose(t.writer, "2026-11-30", 200);
+    await seedBenchmarkClose(t.writer, "2026-12-30", 220);
+    await submitEntry("new", [["date", "2026-12-01"], ["direction", "added"], ["amount", "2000"]], "?kind=cash");
+    await submitEntry("new", TRADES, "?kind=trades");
+
+    expect(await load()).toMatchObject({
+      priceDate: "2026-12-30",
+      valuePaise: 209_895,
+      profitPaise: 9_895,
+      held: [{ symbol: "INFY", valuePaise: 110_000, gainPaise: 9_895 }],
+      benchmark: { kind: "invested", valuePaise: 220_000 },
+    });
   });
 });
 

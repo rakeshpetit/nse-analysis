@@ -187,3 +187,7 @@ export async function seedFactor(db: pg.Pool, factor: SeedFactor): Promise<void>
      f.sharpeReturn9m, f.sharpeReturn6m, f.volatility9m, f.volatility6m, f.beta9m, f.beta6m],
   );
 }
+
+export async function seedBenchmarkClose(db: pg.Pool, date: string, close: number): Promise<void> {
+  await db.query("INSERT INTO core.benchmark_close (trade_date, close) VALUES ($1, $2)", [date, close]);
+}

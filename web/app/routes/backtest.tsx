@@ -3,11 +3,10 @@ import { data, Form, Link, redirect } from "react-router";
 import { heldUntil, runBacktest, type Backtest, type BacktestMonth, type BacktestNote, type SkipReason } from "../backtest";
 import { parseBacktestSettings } from "../backtestSettings";
 import { EXIT_ABOVE_MA_PARAM, exitParamOf, parseExitLimits, type ParsedExitLimits } from "../exitLimits";
+import { Change } from "../Change";
 import { DatePicker } from "../DatePicker";
 import { backtestMarket, benchmarkCloses, factorDays, firstMarketCapDay, getDb } from "../data.server";
 import {
-  changeDirection,
-  formatChange,
   formatDay,
   formatHeldQuantity,
   formatMonth,
@@ -17,6 +16,7 @@ import {
 } from "../format";
 import { MarketChart, type MarketSeries } from "../MarketChart";
 import { MaFilterOptions } from "../MaFilterOptions";
+import { Measure } from "../Measure";
 import { RankingWindowOptions } from "../RankingWindowOptions";
 import {
   ABOVE_MA_PARAM,
@@ -273,10 +273,6 @@ function describeEntry(min: number | undefined, max: number | undefined): string
   return bounds.length === 0 ? "none" : bounds.join(", ");
 }
 
-function Change({ pct }: { pct: number | null }) {
-  return <span className={tableStyles[changeDirection(pct)]}>{formatChange(pct)}</span>;
-}
-
 function Result({ backtest }: { backtest: Backtest }) {
   const { days, values, benchmarkValues, months } = backtest;
   const series = useMemo<MarketSeries[]>(
@@ -337,15 +333,6 @@ function Result({ backtest }: { backtest: Backtest }) {
         <Month key={`${days[0]}:${days.at(-1)}:${month.day}`} month={month} isFirst={i === 0} chartSearch={chartSearch} />
       ))}
     </>
-  );
-}
-
-function Measure({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>{children}</dd>
-    </div>
   );
 }
 

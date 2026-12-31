@@ -1,5 +1,6 @@
 /** The rules are in issues/web: 0040-backtest-a-screen.md, 0047-sell-holdings-that-stopped-trading.md, 0053-optional-exit-rules.md and 0057-trim-oversized-holdings.md. */
 
+import { calendarDaysBetween } from "./dates";
 import { formatDay } from "./format";
 
 /** At a Rebalance, a Holding with no Daily Bar for more calendar days than this has stopped trading for good. */
@@ -197,7 +198,6 @@ interface Holding extends RankedSecurity {
 }
 
 const monthOf = (day: string) => day.slice(0, 7);
-const calendarDaysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
 const pctChange = (from: number, to: number) => (to / from - 1) * 100;
 
 /**

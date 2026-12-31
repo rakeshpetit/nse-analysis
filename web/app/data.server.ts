@@ -3,6 +3,7 @@ import type { ChartDates } from "./chartDates";
 import { RANGE_MONTHS, type Range } from "./ranges";
 import type { BacktestMarket, OpeningTrade, RankingDay, SecurityHistory } from "./backtest";
 import type { ExitLimits } from "./exitLimits";
+import type { PortfolioMarket, PricedSecurity } from "./portfolioPerformance";
 import { checkLimits, describeBrokenLimits, describeFailedLimit, shortWindowName, type RankingFactor, type Screen } from "./screens";
 
 /**
@@ -440,6 +441,55 @@ export async function benchmarkCloses(db: Db, from: string, to: string): Promise
     [from, to],
   );
   return new Map(rows.map(({ day, close }) => [day, close]));
+}
+
+/**
+ * What values a Portfolio: the latest unadjusted close of each Security, as real quantities change
+ * on an ex-date too. Benchmark closes start with the last one by `firstCashDate`, and there are none without it.
+ */
+export async function portfolioMarket(
+  db: Db,
+  securityIds: string[],
+  firstCashDate: string | null,
+): Promise<PortfolioMarket> {
+  const latest = await db.query<{ priceDate: string | null }>(
+    `SELECT max(trade_date)::text AS "priceDate" FROM core.daily_bar`,
+  );
+  const { priceDate } = latest.rows[0]!;
+  const [securities, benchmark] = await Promise.all([
+    db.query<{ securityId: string; symbol: string; name: string; date: string | null; close: number | null }>(
+      `SELECT s.security_id AS "securityId", s.symbol, COALESCE(n.name, s.symbol) AS name,
+              b.trade_date::text AS date, b.close::float8 AS close
+       FROM core.security_symbol s
+       LEFT JOIN core.security_name n ON n.security_id = s.security_id
+       LEFT JOIN LATERAL (
+         SELECT trade_date, close FROM core.daily_bar
+         WHERE security_id = s.security_id
+         ORDER BY trade_date DESC LIMIT 1
+       ) b ON true
+       WHERE s.security_id = ANY($1) AND s.to_date = 'infinity'`,
+      [securityIds],
+    ),
+    db.query<{ day: string; close: number }>(
+      `SELECT trade_date::text AS day, close::float8 AS close
+       FROM core.benchmark_close
+       WHERE $1::date IS NOT NULL AND trade_date <= $2::date
+         AND trade_date >= COALESCE(
+           (SELECT max(trade_date) FROM core.benchmark_close WHERE trade_date <= LEAST($1::date, $2::date)),
+           $1::date)`,
+      [firstCashDate, priceDate],
+    ),
+  ]);
+  return {
+    priceDate,
+    securities: new Map(
+      securities.rows.map(({ securityId, symbol, name, date, close }): [string, PricedSecurity] => [
+        securityId,
+        { symbol, name, lastClose: date === null || close === null ? null : { date, close } },
+      ]),
+    ),
+    benchmark: new Map(benchmark.rows.map(({ day, close }) => [day, close])),
+  };
 }
 
 export interface MarketHealthDay {

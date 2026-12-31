@@ -1,37 +1,44 @@
 import { Form, Link, redirect } from "react-router";
+import { getDb, portfolioMarket } from "../data.server";
 import { localDateAndTime } from "../dates";
 import { EntryDescription } from "../EntryDescription";
 import { ExportButton } from "../ExportButton";
-import { formatDay, formatQuantity } from "../format";
+import { formatDay } from "../format";
 import { formatPaise } from "../money";
-import { cashChangePaise, workOutPortfolio } from "../portfolio";
+import { cashChangePaise } from "../portfolio";
 import { requirePortfolioPath } from "../portfolioAccess.server";
-import { createPortfolioFile, openPortfolioFile, type Entry } from "../portfolioFile.server";
+import { createPortfolioFile, openPortfolioFile, type Entry, type ExportState } from "../portfolioFile.server";
+import { firstCashDate, portfolioPerformance, tradedSecurityIds } from "../portfolioPerformance";
+import { PortfolioHoldings } from "../PortfolioHoldings";
+import { PortfolioSummary } from "../PortfolioSummary";
 import type { Route } from "./+types/portfolio";
 import styles from "./portfolio.module.css";
 import tableStyles from "./table.module.css";
 
-export function loader() {
+export async function loader() {
   const file = requirePortfolioPath();
   const portfolio = openPortfolioFile(file);
   if (!portfolio) return { missingFile: file };
+  let entries: Entry[];
+  let exportState: ExportState;
   try {
-    const entries = portfolio.entries();
-    const { cashPaise, held, cashByDate } = workOutPortfolio(entries.map((e) => e.content));
-    entries.sort((a, b) => b.content.date.localeCompare(a.content.date) || b.id - a.id);
-    const { lastExportedAt, hasUnexportedChanges } = portfolio.exportState();
-    return {
-      missingFile: null,
-      entries,
-      cashPaise,
-      held,
-      cashByDate,
-      lastExportedText: lastExportedAt && formatLocalTime(lastExportedAt),
-      hasUnexportedChanges,
-    };
+    entries = portfolio.entries();
+    exportState = portfolio.exportState();
   } finally {
     portfolio.close();
   }
+
+  const contents = entries.map((e) => e.content);
+  const market = await portfolioMarket(getDb(), tradedSecurityIds(contents), firstCashDate(contents));
+  entries.sort((a, b) => b.content.date.localeCompare(a.content.date) || b.id - a.id);
+  const { lastExportedAt, hasUnexportedChanges } = exportState;
+  return {
+    missingFile: null,
+    entries,
+    ...portfolioPerformance(contents, market),
+    lastExportedText: lastExportedAt && formatLocalTime(lastExportedAt),
+    hasUnexportedChanges,
+  };
 }
 
 /** On the server, so that the page doesn't depend on the browser's time zone. */
@@ -57,17 +64,15 @@ export function meta({ loaderData }: Route.MetaArgs) {
 
 export default function PortfolioPage({ loaderData }: Route.ComponentProps) {
   if (loaderData.missingFile !== null) return <StartPortfolio file={loaderData.missingFile} />;
-  const { entries, cashPaise, held, cashByDate, lastExportedText, hasUnexportedChanges } = loaderData;
+  const { entries, cashByDate, lastExportedText, hasUnexportedChanges } = loaderData;
 
   return (
-    <main className="page">
+    <main className="page wide">
       <p>
         <Link to="/">← Home</Link>
       </p>
       <h1>Portfolio</h1>
-      <p className={styles.cash}>
-        Cash <strong className={cashPaise < 0 ? styles.belowZero : undefined}>{formatPaise(cashPaise)}</strong>
-      </p>
+      {entries.length > 0 && <PortfolioSummary performance={loaderData} />}
       <CashWarning cashByDate={cashByDate} />
       <p>
         Add: <Link to="/portfolio/entries/new?kind=trades">a day’s trades</Link> ·{" "}
@@ -75,27 +80,7 @@ export default function PortfolioPage({ loaderData }: Route.ComponentProps) {
         <Link to="/portfolio/entries/new?kind=charge">another charge</Link>
       </p>
       <Backup lastExportedText={lastExportedText} hasUnexportedChanges={hasUnexportedChanges} />
-      {held.length > 0 && (
-        <>
-          <h2>Held</h2>
-          <table className={tableStyles.table}>
-            <thead>
-              <tr>
-                <th>Symbol</th>
-                <th className={tableStyles.num}>Quantity</th>
-              </tr>
-            </thead>
-            <tbody>
-              {held.map((h) => (
-                <tr key={h.securityId} className={styles.row}>
-                  <td>{h.symbol}</td>
-                  <td className={tableStyles.num}>{formatQuantity(h.quantity)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
-      )}
+      <PortfolioHoldings held={loaderData.held} sold={loaderData.sold} priceDate={loaderData.priceDate} />
       <h2>Entries</h2>
       {entries.length === 0 ? (
         <p>None yet. Start with the cash you added.</p>
