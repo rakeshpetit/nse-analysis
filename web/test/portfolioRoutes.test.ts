@@ -202,7 +202,7 @@ describe("performance", () => {
   it("counts a Holding at cost, and says it has no close, until there are prices", async () => {
     await submitEntry("new", TRADES, "?kind=trades");
 
-    expect(await load()).toMatchObject({ priceDate: null, held: [{ lastClose: null, valuePaise: 100_105 }] });
+    expect(await load()).toMatchObject({ priceDate: null, held: [{ lastClose: null, valuePaise: 100_105 }], nav: null });
   });
 
   it("values Holdings at the latest close and moves the same money through the Nifty 50", async () => {
@@ -218,6 +218,7 @@ describe("performance", () => {
       profitPaise: 9_895,
       held: [{ symbol: "INFY", valuePaise: 110_000, gainPaise: 9_895 }],
       benchmark: { kind: "invested", valuePaise: 220_000 },
+      nav: { days: ["2026-12-30"], latest: expect.closeTo(104.9475, 6), olderCloses: [] },
     });
   });
 });

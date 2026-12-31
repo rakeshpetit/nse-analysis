@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: AFK
 blocked_by: ["0061"]
 ---
@@ -20,20 +20,24 @@ A NAV, as a mutual fund has, leaves the timing of the money out. It shows how we
 - **Chart:** the NAV and the NIFTY 50, both starting at 100, reusing `app/MarketChart.tsx`.
 - **Worst Drawdown** of the NAV, as a Backtest shows.
 
-## To settle when building
-
-- Whether money that moves on a day does so at the NAV before that day's trades or after them. Before, for money added, seems right: it may be invested the same day.
-- What happens when everything is taken out and money is added again later: no units are left to have a NAV.
-- Entries dated on a day with no closes.
-
 ## Acceptance criteria
 
-- [ ] Adding or taking out money never changes the NAV by itself
-- [ ] With money added only once and none taken out, the NAV's return is the plain return
-- [ ] The example above gives a NAV return of about −1%
-- [ ] A split or bonus doesn't move the NAV, and a dividend raises it
-- [ ] Tests cover money added and taken out at different times, everything taken out, and a Holding with no close for some days
-- [ ] A day valued with an older close is not shown silently
+- [x] Adding or taking out money never changes the NAV by itself
+- [x] With money added only once and none taken out, the NAV's return is the plain return
+- [x] The example above gives a NAV return of about −1%
+- [x] A split or bonus doesn't move the NAV, and a dividend raises it
+- [x] Tests cover money added and taken out at different times, everything taken out, and a Holding with no close for some days
+- [x] A day valued with an older close is not shown silently
+
+## Decided while building
+
+- Money added buys units at the NAV of the day before, so it shares in the whole of that day's price move. Money taken out sells units at that day's close, after its trades. Valuing at the time of the trade would need prices within the day.
+- When everything is taken out the NAV stays where it was, and goes on from there when money is added again. Profit on days with no money in the Portfolio, such as a dividend paid after the last sale, can't be in the NAV, and the page says how much that is.
+- An entry dated on a day with no closes counts on the next Trading Day. One dated after the latest prices waits for them, and the page says so.
+- A dividend goes to the owner's bank, so it counts as earned and then taken out that day: it raises the NAV once, and is in no later day's value. Cash for a fraction of a share does the same.
+- The chart starts on the Trading Day before money was first added, where both lines are 100, so the first day's costs show.
+- A Holding with no close that day is valued as in #0060: at its last one, or at cost when it has none. The page lists those days.
+- The return per year starts showing when the plain return stops, a year after the start.
 
 ## Out of scope
 

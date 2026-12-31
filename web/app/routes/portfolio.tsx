@@ -1,5 +1,5 @@
 import { Form, Link, redirect } from "react-router";
-import { corporateActions, getDb, portfolioMarket } from "../data.server";
+import { corporateActions, getDb, navMarket, portfolioMarket } from "../data.server";
 import { EntryDescription } from "../EntryDescription";
 import { ExportButton } from "../ExportButton";
 import { formatDay, formatLocalTime, formatQuantity } from "../format";
@@ -11,6 +11,8 @@ import { requirePortfolioPath } from "../portfolioAccess.server";
 import { createPortfolioFile, openPortfolioFile, type Entry, type ExportState } from "../portfolioFile.server";
 import { firstCashDate, ownedSecurityIds, portfolioPerformance } from "../portfolioPerformance";
 import { PortfolioHoldings } from "../PortfolioHoldings";
+import { portfolioNav } from "../portfolioNav";
+import { PortfolioNavSection } from "../PortfolioNavSection";
 import { PortfolioSummary } from "../PortfolioSummary";
 import type { Route } from "./+types/portfolio";
 import styles from "./portfolio.module.css";
@@ -31,9 +33,12 @@ export async function loader() {
 
   const contents = entries.map((e) => e.content);
   const securityIds = ownedSecurityIds(contents);
-  const [market, actions] = await Promise.all([
-    portfolioMarket(getDb(), securityIds, firstCashDate(contents)),
+  const cashDate = firstCashDate(contents);
+  const firstEntryDate = contents.map((c) => c.date).sort()[0];
+  const [market, actions, marketForNav] = await Promise.all([
+    portfolioMarket(getDb(), securityIds, cashDate),
     corporateActions(getDb(), securityIds),
+    cashDate === null || firstEntryDate === undefined ? null : navMarket(getDb(), securityIds, firstEntryDate),
   ]);
   entries.sort((a, b) => b.content.date.localeCompare(a.content.date) || b.id - a.id);
   const { lastExportedAt, hasUnexportedChanges } = exportState;
@@ -41,6 +46,7 @@ export async function loader() {
     missingFile: null,
     entries,
     ...portfolioPerformance(contents, market),
+    nav: marketForNav && portfolioNav(contents, marketForNav),
     pendingActions: pendingActions(contents, actions),
     lastExportedText: lastExportedAt && formatLocalTime(lastExportedAt),
     hasUnexportedChanges,
@@ -73,6 +79,7 @@ export default function PortfolioPage({ loaderData }: Route.ComponentProps) {
       </p>
       <h1>Portfolio</h1>
       {entries.length > 0 && <PortfolioSummary performance={loaderData} />}
+      {entries.length > 0 && <PortfolioNavSection nav={loaderData.nav} />}
       <CashWarning cashByDate={cashByDate} />
       <OutdatedActions actions={loaderData.outdatedActions} />
       <CorporateActionsToCheck actions={loaderData.pendingActions} />
@@ -155,7 +162,7 @@ function CashWarning({ cashByDate }: { cashByDate: Map<string, number> }) {
     <p className={styles.warning} role="alert">
       Cash went below zero on {formatDay(below[0]![0])}
       {below.length > 1 && `, and was lowest on ${formatDay(lowestDate)}`} ({formatPaise(lowest)}). An entry may be
-      missing or wrong: check them against your broker’s statement.
+      missing or wrong: check them against your broker’s statement. Until they are right, the returns and NAV can be far off.
     </p>
   );
 }

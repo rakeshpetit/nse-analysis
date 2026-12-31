@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDb, portfolioMarket } from "../app/data.server";
+import { navMarket, openDb, portfolioMarket } from "../app/data.server";
 import { createTestDb, seedBar, seedBenchmarkClose, seedName, seedSymbolHistory, type TestDb } from "./testDb";
 
 let t: TestDb;
@@ -60,5 +60,23 @@ describe("portfolioMarket", () => {
 
   it("has no Benchmark closes when no money has moved", async () => {
     expect((await portfolioMarket(db, [], null)).benchmark).toEqual(new Map());
+  });
+});
+
+describe("navMarket", () => {
+  it("starts a Trading Day early, with each Security's last close by the first date", async () => {
+    const market = await navMarket(db, ["ID1", "ID2", "ID3"], "2026-12-10");
+
+    expect(market.tradingDays).toEqual(["2026-12-09", "2026-12-10"]);
+    expect(Object.fromEntries(market.closes)).toEqual({
+      ID1: [{ date: "2026-12-10", close: 100.55 }],
+      ID2: [{ date: "2026-12-08", close: 7 }],
+      ID3: [],
+    });
+    expect([...market.benchmark]).toEqual([["2026-12-10", 3]]);
+  });
+
+  it("is empty when nothing traded from the first date on", async () => {
+    expect((await navMarket(db, ["ID1"], "2026-12-31")).tradingDays).toEqual([]);
   });
 });

@@ -1,5 +1,6 @@
 /** The rules are in issues/web: 0040-backtest-a-screen.md, 0047-sell-holdings-that-stopped-trading.md, 0053-optional-exit-rules.md and 0057-trim-oversized-holdings.md. */
 
+import { worstDrawdownPct } from "./drawdown";
 import { formatDay } from "./format";
 import { choosePurchases, hasStoppedTrading, largestHoldingValue, sharesToTrim, whySell } from "./tradingRules";
 
@@ -433,7 +434,7 @@ export async function runBacktest(
     finalValue,
     returnPct: pctChange(seed, finalValue),
     benchmarkReturnPct: benchmarkValue === null ? null : pctChange(seed, benchmarkValue),
-    worstFallPct: worstFall(seed, values),
+    worstFallPct: worstDrawdownPct(seed, values),
     largestHolding,
     tradeCount: sales.length + months.reduce((sum, m) => sum + m.trimmed.length + m.bought.length, 0),
     profitableSalesPct: sales.length === 0 ? null : (sales.filter((s) => s.gain > 0).length * 100) / sales.length,
@@ -470,17 +471,6 @@ function heldRow(holding: Holding, day: string, totalValue: number): Held {
     entryFailure: holding.entryFailure,
     lastTradedOn: holding.lastTradedOn < day ? holding.lastTradedOn : null,
   };
-}
-
-/** The largest drop from a peak, as a positive percentage. */
-function worstFall(seed: number, values: number[]): number {
-  let peak = seed;
-  let worst = 0;
-  for (const value of values) {
-    peak = Math.max(peak, value);
-    worst = Math.max(worst, ((peak - value) * 100) / peak);
-  }
-  return worst;
 }
 
 /** Gives the day the Holding bought on `boughtOn` was sold, or the Backtest's last day if it never was. */

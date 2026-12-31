@@ -199,18 +199,27 @@ function profitOfSales(contents: EntryContent[], { securities }: PortfolioMarket
   return { owned, sold };
 }
 
+const ratiosAfter = ({ quantityRatios }: OwnedShares, { date }: DatedClose) => quantityRatios.filter((c) => c.date > date);
+
+/** At `lastClose`, allowing for later changes in the number of shares, or at cost without one. */
+export function holdingValuePaise(shares: OwnedShares, lastClose: DatedClose | null): number {
+  if (lastClose === null) return sumOf(shares.lots, (lot) => lot.costPaise);
+  const quantity = sumOf(shares.lots, (lot) => lot.quantity);
+  const laterRatio = ratiosAfter(shares, lastClose).reduce((product, c) => product * c.ratio, 1);
+  return Math.round((quantity * Math.round(lastClose.close * 100)) / laterRatio);
+}
+
 function priceHolding(
   securityId: string,
-  { symbol, lots, quantityRatios }: OwnedShares,
+  shares: OwnedShares,
   { priceDate, securities }: PortfolioMarket,
 ): Omit<PricedHolding, "sharePct"> {
+  const { symbol, lots } = shares;
   const security = securities.get(securityId);
   const lastClose = security?.lastClose ?? null;
   const quantity = sumOf(lots, (lot) => lot.quantity);
   const costPaise = sumOf(lots, (lot) => lot.costPaise);
-  const laterChanges = quantityRatios.filter((c) => lastClose !== null && c.date > lastClose.date);
-  const laterRatio = laterChanges.reduce((product, c) => product * c.ratio, 1);
-  const valuePaise = lastClose ? Math.round((quantity * Math.round(lastClose.close * 100)) / laterRatio) : costPaise;
+  const valuePaise = holdingValuePaise(shares, lastClose);
   const gainPaise = lastClose && valuePaise - costPaise;
   return {
     securityId,
@@ -221,7 +230,7 @@ function priceHolding(
     costPaise,
     lastClose,
     isStale: lastClose !== null && lastClose.date !== priceDate,
-    isCloseBeforeShareChange: laterChanges.length > 0,
+    isCloseBeforeShareChange: lastClose !== null && ratiosAfter(shares, lastClose).length > 0,
     valuePaise,
     gainPaise,
     gainPct: gainPaise === null ? null : (gainPaise / costPaise) * 100,

@@ -4,7 +4,8 @@ import { RANGE_MONTHS, type Range } from "./ranges";
 import type { BacktestMarket, OpeningTrade, RankingDay, SecurityHistory } from "./backtest";
 import type { ExitLimits } from "./exitLimits";
 import type { CorporateAction } from "./pendingActions";
-import type { PortfolioMarket, PricedSecurity } from "./portfolioPerformance";
+import type { NavMarket } from "./portfolioNav";
+import type { DatedClose, PortfolioMarket, PricedSecurity } from "./portfolioPerformance";
 import { checkLimits, describeBrokenLimits, describeFailedLimit, shortWindowName, type RankingFactor, type Screen } from "./screens";
 
 /**
@@ -491,6 +492,30 @@ export async function portfolioMarket(
     ),
     benchmark: new Map(benchmark.rows.map(({ day, close }) => [day, close])),
   };
+}
+
+/** What a Portfolio's NAV needs. Closes start with each Security's last one by `firstDate`. */
+export async function navMarket(db: Db, securityIds: string[], firstDate: string): Promise<NavMarket> {
+  const days = await tradingDays(db);
+  const firstIndex = days.findIndex((day) => day >= firstDate);
+  if (firstIndex === -1) return { tradingDays: [], closes: new Map(), benchmark: new Map() };
+  const daysToShow = days.slice(Math.max(0, firstIndex - 1));
+  const [closes, benchmark] = await Promise.all([
+    db.query<{ securityId: string; date: string; close: number }>(
+      `SELECT b.security_id AS "securityId", b.trade_date::text AS date, b.close::float8 AS close
+       FROM unnest($1::text[]) AS owned (security_id)
+       JOIN core.daily_bar b ON b.security_id = owned.security_id
+        AND b.trade_date >= COALESCE(
+          (SELECT max(trade_date) FROM core.daily_bar WHERE security_id = owned.security_id AND trade_date <= $2::date),
+          $2::date)
+       ORDER BY b.trade_date`,
+      [securityIds, firstDate],
+    ),
+    benchmarkCloses(db, daysToShow[0]!, daysToShow.at(-1)!),
+  ]);
+  const closesById = new Map<string, DatedClose[]>(securityIds.map((id) => [id, []]));
+  for (const { securityId, ...close } of closes.rows) closesById.get(securityId)!.push(close);
+  return { tradingDays: daysToShow, closes: closesById, benchmark };
 }
 
 /** The unadjusted close of every Security that traded on a day. */

@@ -214,6 +214,10 @@ _Avoid_: Circuit Hit (which only needs the close to be at the limit), frozen, ha
 Real money following one Strategy, with everything that has happened to it: each purchase, sale, cost, dividend and movement of cash, and each Corporate Action its owner confirmed. Its Holdings may share a demat account with shares that aren't part of it.
 _Avoid_: Backtest (which is simulated), account, demat
 
+**NAV**:
+What one unit of a Portfolio is worth at a Trading Day's close, starting at 100. Money added buys units and money taken out sells them, so the NAV moves only with prices, costs and dividends. It is worked out from the Portfolio's entries, never stored.
+_Avoid_: value (which money added raises), XIRR (which depends on when money was added), index
+
 **Rebalance Plan**:
 The sales, Trims and purchases a Portfolio's Strategy calls for at one Rebalance, worked out from the Holdings and cash the Portfolio really has. It is kept as it was shown, so what was done can be compared with it. Between Rebalances, a smaller plan can be made that judges no Holding: it repeats the sales still waiting and buys for the empty places.
 _Avoid_: orders (nothing is sent to a broker), recommendations, signals
