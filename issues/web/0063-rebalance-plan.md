@@ -24,6 +24,10 @@ Tell the user what their Strategy calls for each month, and keep a record of wha
 - The next few ranked Securities are listed too, for when one can't be bought.
 - Money added waits as cash for an empty place, as in a Backtest, and idle cash is shown. Existing Holdings aren't topped up. Money taken out uses cash first, and the user chooses what to sell if that isn't enough.
 
+### To decide: when the month ends
+
+The repo has no calendar of upcoming market holidays, so the app can't tell that today is the month's last Trading Day, or that the latest data is a day behind. The simplest answer is for the user to say when to make the plan, with the date of its data always shown. The user has not decided yet.
+
 ### Afterwards
 
 - The plan is saved in the Portfolio file as it was shown, since later data fixes can change past ranks (ADR 0005).
@@ -34,6 +38,7 @@ Tell the user what their Strategy calls for each month, and keep a record of wha
 ## Acceptance criteria
 
 - [ ] The user has chosen a Strategy (#0056)
+- [ ] The user has decided how the app knows when to make the plan, and the plan shows the date of its data
 - [ ] With the same Holdings, cash and prices, and no cash held back, the plan matches what the Backtest does that day
 - [ ] Backtests give the same results as before
 - [ ] Tests cover a first purchase, a sale with its replacement, a Trim, a sale still waiting from last month, a skipped purchase and added money with no empty place
