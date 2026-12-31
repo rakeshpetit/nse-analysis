@@ -103,7 +103,8 @@ export function PortfolioHoldings({ held, sold, priceDate, pendingActions }: Por
           </div>
           <p className={styles.hint}>
             A sale uses the oldest shares first. Its gain is after the charges on both days, before capital gains tax. DP
-            charges and account fees are counted only in the total profit.
+            charges and account fees are counted only in the total profit. For tax, see{" "}
+            <Link to="/portfolio/gains">realised gains by financial year</Link>.
           </p>
         </>
       )}

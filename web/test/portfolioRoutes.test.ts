@@ -9,6 +9,8 @@ import * as portfolio from "../app/routes/portfolio";
 import * as portfolioCsvRoute from "../app/routes/portfolio-csv";
 import * as portfolioEntry from "../app/routes/portfolio-entry";
 import * as portfolioExport from "../app/routes/portfolio-export";
+import * as portfolioGains from "../app/routes/portfolio-gains";
+import * as portfolioGainsCsv from "../app/routes/portfolio-gains-csv";
 import * as portfolioImport from "../app/routes/portfolio-import";
 import { createTestDb, seedBar, seedBenchmarkClose, seedCorporateAction, seedSymbolHistory, type TestDb } from "./testDb";
 
@@ -60,6 +62,8 @@ async function exportFile() {
   return response;
 }
 const downloadCsv = () => portfolioCsvRoute.loader();
+const loadGains = () => portfolioGains.loader();
+const downloadGainsCsv = () => portfolioGainsCsv.loader();
 const loadImport = () => portfolioImport.loader();
 function submitImport(bytes: BlobPart | null, fields: Record<string, string> = {}) {
   const body = new FormData();
@@ -105,6 +109,8 @@ describe("without PORTFOLIO_FILE", () => {
     expect(await statusOf(downloadFile)).toBe(404);
     expect(await statusOf(() => confirmDownload("1"))).toBe(404);
     expect(await statusOf(downloadCsv)).toBe(404);
+    expect(await statusOf(loadGains)).toBe(404);
+    expect(await statusOf(downloadGainsCsv)).toBe(404);
     expect(await statusOf(loadImport)).toBe(404);
     expect(await statusOf(() => submitImport("x"))).toBe(404);
   });
@@ -315,6 +321,27 @@ describe("Corporate Actions", () => {
       kind: "shareChange",
       prefill: { date: "2026-12-10", symbol: "SPLITCO", quantityAfter: "20" },
     });
+  });
+});
+
+describe("realised gains", () => {
+  const sale = TRADES.map(([name, value]): [string, string] => [
+    name,
+    { date: "2026-12-15", side: "sell", quantity: "4", price: "110" }[name] ?? value,
+  ]);
+
+  it("are shown by financial year and downloaded as a CSV", async () => {
+    start();
+    await submitEntry("new", TRADES, "?kind=trades");
+    await submitEntry("new", sale, "?kind=trades");
+
+    expect(await loadGains()).toMatchObject({
+      years: [{ financialYear: "2026-27", shortTermPaise: 4_000, longTermPaise: 0, gains: [{ symbol: "INFY", quantity: 4 }] }],
+      symbolsToCheck: [],
+    });
+    const response = await downloadGainsCsv();
+    expect(response.headers.get("Content-Disposition")).toMatch(/filename="portfolio-gains-[\d-]+\.csv"/);
+    expect(await response.text()).toContain("2026-27,INFY,ID1,4,2026-12-01,2026-12-15,440.00,400.00,40.00,");
   });
 });
 

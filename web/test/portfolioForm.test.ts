@@ -166,6 +166,19 @@ describe("a split, bonus or consolidation", () => {
     });
   });
 
+  it("can say when a bonus was allotted", async () => {
+    expect(await read("bonus", "110", [["allottedOn", "2026-12-02"]])).toMatchObject({ content: { allottedOn: "2026-12-02" } });
+  });
+
+  it.each([
+    ["bonus", "2026-11-30", "Bonus shares can’t be allotted before the ex-date"],
+    ["bonus", "2099-01-01", "The allotment date is in the future"],
+    ["bonus", "soon", "The allotment date must be a date"],
+    ["split", "2026-12-02", "Only a bonus has an allotment date"],
+  ])("refuses a %s allotted on %s", async (type, allottedOn, error) => {
+    expect(await read(type, "110", [["allottedOn", allottedOn]])).toEqual({ errors: [error] });
+  });
+
   it("is refused when the page showed another number of shares held, unless that was for another date", async () => {
     expect(await read("bonus", "300", [["shownHeld", "150"], ["shownHeldFor", "INFY 2026-12-01"]])).toEqual({
       errors: [

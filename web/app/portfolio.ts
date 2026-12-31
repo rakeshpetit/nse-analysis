@@ -1,4 +1,4 @@
-import { formatQuantity } from "./format";
+import { formatDay, formatQuantity } from "./format";
 import { HUNDRED_PERCENT_TEN_THOUSANDTHS, percentToText, tradeValuePaise } from "./money";
 
 /** The charges a contract note prints for a day, in its order. */
@@ -79,6 +79,8 @@ export interface ShareChange {
   /** Held when it was recorded. */
   quantityBefore: number;
   quantityAfter: number;
+  /** When bonus shares were allotted, which tax counts them from. Left out when it wasn't entered. */
+  allottedOn?: string;
   /** Paid to the owner's bank for a fraction of a share. */
   fractionPaise: number;
 }
@@ -118,8 +120,9 @@ export function entryLabel(content: Exclude<EntryContent, { kind: "trades" }>): 
     case "dividend":
       return "Dividend";
     case "shareChange": {
-      const { changeType, quantityBefore, quantityAfter } = content;
-      return `${corporateActionLabel(changeType)}: ${formatQuantity(quantityBefore)} became ${formatQuantity(quantityAfter)}`;
+      const { changeType, quantityBefore, quantityAfter, allottedOn } = content;
+      const allotted = allottedOn ? `, allotted ${formatDay(allottedOn)}` : "";
+      return `${corporateActionLabel(changeType)}: ${formatQuantity(quantityBefore)} became ${formatQuantity(quantityAfter)}${allotted}`;
     }
     case "demerger": {
       const { quantityReceived, received, costMovedPctTenThousandths } = content;

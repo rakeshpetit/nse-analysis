@@ -126,12 +126,16 @@ export async function parseEntryForm(kind: EntryKind, form: FormData, context: F
         errors.push("The new quantity must be a whole number of shares. If none are left, enter a sale for the cash you got and take out the same amount, as it went to your bank");
       }
       const fractionPaise = readFractionPaise();
+      const allottedOn = text(form, "allottedOn");
+      const dateProblem = allottedOn !== "" && changeType && allotmentProblem(changeType, allottedOn, date, context.today);
+      if (dateProblem) errors.push(dateProblem);
       if (!security || !changeType || !quantityAfter) return { errors };
       const quantityBefore = context.heldBefore(security.securityId, date, changeType);
       const problem =
         heldProblem(form, security.symbol, quantityBefore) ?? shareChangeProblem(changeType, quantityBefore, quantityAfter);
       if (problem) errors.push(problem);
       content = { kind, date, security, changeType, quantityBefore, quantityAfter, fractionPaise };
+      if (allottedOn !== "") content.allottedOn = allottedOn;
       break;
     }
     case "demerger": {
@@ -184,6 +188,14 @@ function shareChangeProblem(changeType: ShareChangeType, before: number, after: 
   if (changeType === "consolidation" ? after > before : after < before) {
     return `A ${type} can’t turn ${formatQuantity(before)} shares into ${formatQuantity(after)}`;
   }
+  return null;
+}
+
+function allotmentProblem(changeType: ShareChangeType, allottedOn: string, exDate: string, today: string): string | null {
+  if (changeType !== "bonus") return "Only a bonus has an allotment date";
+  if (!isCalendarDate(allottedOn)) return "The allotment date must be a date";
+  if (allottedOn < exDate) return "Bonus shares can’t be allotted before the ex-date";
+  if (allottedOn > today) return "The allotment date is in the future";
   return null;
 }
 

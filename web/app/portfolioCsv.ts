@@ -1,3 +1,4 @@
+import { csvText } from "./csv";
 import { paiseToText, tradePriceToText, tradeValuePaise } from "./money";
 import {
   cashChangePaise,
@@ -58,7 +59,7 @@ export function portfolioCsv(entries: Entry[]): string {
       paiseToText(row.cashChangePaise),
     ]),
   );
-  return [HEADER, ...lines].map((cells) => `${cells.map(csvCell).join(",")}\r\n`).join("");
+  return csvText([HEADER, ...lines]);
 }
 
 function rowsOf(content: EntryContent): CsvRow[] {
@@ -105,9 +106,4 @@ function rowsOf(content: EntryContent): CsvRow[] {
 
 function optionalPaise(paise: number | undefined): string | undefined {
   return paise === undefined ? undefined : paiseToText(paise);
-}
-
-function csvCell(value: string | number | undefined): string {
-  const text = String(value ?? "");
-  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }

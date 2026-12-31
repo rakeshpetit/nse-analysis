@@ -10,6 +10,8 @@ export default [
   route("portfolio", "routes/portfolio.tsx"),
   route("portfolio/export", "routes/portfolio-export.ts"),
   route("portfolio/entries.csv", "routes/portfolio-csv.ts"),
+  route("portfolio/gains", "routes/portfolio-gains.tsx"),
+  route("portfolio/gains.csv", "routes/portfolio-gains-csv.ts"),
   route("portfolio/import", "routes/portfolio-import.tsx"),
   route("portfolio/entries/:id", "routes/portfolio-entry.tsx"),
 ] satisfies RouteConfig;

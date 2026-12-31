@@ -401,6 +401,10 @@ function ShareChangeFields({ content, heldNow, prefill }: CorporateActionFieldsP
         name="quantityAfter"
         quantity={content && heldNow ? quantityGiven(content, heldNow) : prefill.quantityAfter}
       />
+      <label>
+        For a bonus, the date the shares were allotted, if you know it. Tax counts them from then, or from the ex-date if this is empty
+        <input type="date" name="allottedOn" defaultValue={content?.allottedOn} />
+      </label>
       <FractionField paise={content?.fractionPaise} />
     </>
   );

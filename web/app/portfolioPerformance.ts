@@ -1,22 +1,15 @@
 import { monthsBefore } from "./dates";
-import { tradeValuePaise, HUNDRED_PERCENT_TEN_THOUSANDTHS } from "./money";
 import {
   DAY_CHARGES,
   SEPARATE_CHARGES,
   cashChangePaise,
-  inOrderOfEffect,
   entryPaidToBankPaise,
-  quantityGiven,
-  splitDayCharges,
-  totalPaise,
   workOutPortfolio,
-  type Demerger,
   type EntryContent,
   type OutdatedAction,
-  type PickedSecurity,
-  type ShareChange,
-  type Trade,
 } from "./portfolio";
+import { matchToOldestShares, type OwnedShares } from "./shareLots";
+import { sumOf } from "./sum";
 import { solveXirrPct, type CashMove } from "./xirr";
 
 export interface DatedClose {
@@ -148,7 +141,7 @@ export function firstCashDate(contents: EntryContent[]): string | null {
 
 export function portfolioPerformance(contents: EntryContent[], market: PortfolioMarket): PortfolioPerformance {
   const { cashPaise, cashByDate, outdatedActions } = workOutPortfolio(contents);
-  const { owned, sold } = matchSales(contents, market);
+  const { owned, sold } = profitOfSales(contents, market);
   const holdings = [...owned].flatMap(([securityId, shares]) =>
     shares.lots.length === 0 ? [] : [priceHolding(securityId, shares, market)],
   );
@@ -185,56 +178,12 @@ export function portfolioPerformance(contents: EntryContent[], market: Portfolio
   };
 }
 
-function sumOf<T>(items: T[], value: (item: T) => number): number {
-  return items.reduce((sum, item) => sum + value(item), 0);
-}
-
-/** Shares bought together and not sold yet. */
-interface Lot {
-  boughtOn: string;
-  quantity: number;
-  costPaise: number;
-}
-
-interface OwnedShares {
-  symbol: string;
-  /** Oldest first. */
-  lots: Lot[];
-  quantityRatios: { date: string; ratio: number }[];
-  /** What each demerger of the date is a percentage of. */
-  beforeDemergers?: { date: string; lots: Lot[] };
-}
-
-/** Every sale, oldest first, matched to the oldest shares held, and what is left. */
-function matchSales(contents: EntryContent[], { securities }: PortfolioMarket) {
-  const owned = new Map<string, OwnedShares>();
-  const sold: Sale[] = [];
-  const sharesOf = ({ securityId, symbol }: PickedSecurity): OwnedShares => {
-    const shares = owned.get(securityId) ?? { symbol, lots: [], quantityRatios: [] };
-    shares.symbol = symbol;
-    owned.set(securityId, shares);
-    return shares;
-  };
-
-  for (const step of stepsOf(contents)) {
-    if (step.kind === "shareChange") {
-      changeShares(sharesOf(step.security), step);
-      continue;
-    }
-    if (step.kind === "demerger") {
-      demerge(sharesOf(step.security), sharesOf(step.received), step);
-      continue;
-    }
-    const { date, side, securityId, symbol, quantity, priceTenThousandths, chargesPaise } = step;
-    const tradePaise = tradeValuePaise(quantity, priceTenThousandths);
-    const { lots } = sharesOf(step);
-    if (side === "buy") {
-      lots.push({ boughtOn: date, quantity, costPaise: tradePaise + chargesPaise });
-      continue;
-    }
-    const costPaise = takeOldest(lots, quantity);
-    const receivedPaise = tradePaise - chargesPaise;
-    sold.push({
+/** Every sale, oldest first, and what is left. */
+function profitOfSales(contents: EntryContent[], { securities }: PortfolioMarket) {
+  const { owned, sales } = matchToOldestShares(contents, { isChargeCounted: () => true, bonusShares: "shareTheCost" });
+  const sold = sales.map(({ date, securityId, symbol, quantity, priceTenThousandths, receivedPaise, lots }): Sale => {
+    const costPaise = sumOf(lots, (lot) => lot.costPaise);
+    return {
       date,
       securityId,
       symbol: securities.get(securityId)?.symbol ?? symbol,
@@ -245,87 +194,9 @@ function matchSales(contents: EntryContent[], { securities }: PortfolioMarket) {
       receivedPaise,
       gainPaise: receivedPaise - costPaise,
       gainPct: (receivedPaise / costPaise - 1) * 100,
-    });
-  }
-  return { owned, sold };
-}
-
-type TradeStep = Trade & { kind: "trade"; date: string; chargesPaise: number };
-
-/** Everything that changes the shares owned, in the order it takes effect. */
-function stepsOf(contents: EntryContent[]): (ShareChange | Demerger | TradeStep)[] {
-  const steps = inOrderOfEffect(contents).flatMap((content): (ShareChange | Demerger | TradeStep)[] => {
-    if (content.kind === "shareChange" || content.kind === "demerger") return [content];
-    if (content.kind !== "trades") return [];
-    const split = splitDayCharges(content.trades, content.charges);
-    return content.trades.map((trade, i) => ({
-      ...trade,
-      kind: "trade",
-      date: content.date,
-      chargesPaise: totalPaise(split[i]!),
-    }));
+    };
   });
-  // A contract note doesn't say which trades came first, so a day's purchases can cover its sales.
-  const isSale = (step: (typeof steps)[number]) => step.kind === "trade" && step.side === "sell";
-  return steps.sort((a, b) => a.date.localeCompare(b.date) || Number(isSale(a)) - Number(isSale(b)));
-}
-
-function changeShares(shares: OwnedShares, change: ShareChange): void {
-  const before = sumOf(shares.lots, (lot) => lot.quantity);
-  const after = quantityGiven(change, before);
-  shares.lots = shareOut(shares.lots, after);
-  shares.quantityRatios.push({ date: change.date, ratio: after / before });
-}
-
-function demerge(old: OwnedShares, received: OwnedShares, demerger: Demerger): void {
-  const { date, costMovedPctTenThousandths } = demerger;
-  if (old.beforeDemergers?.date !== date) old.beforeDemergers = { date, lots: old.lots };
-  const moved = old.beforeDemergers.lots.map((lot) => ({
-    ...lot,
-    costPaise: Math.floor((lot.costPaise * costMovedPctTenThousandths) / HUNDRED_PERCENT_TEN_THOUSANDTHS),
-  }));
-  old.lots = old.lots.map((lot, i) => ({ ...lot, costPaise: lot.costPaise - moved[i]!.costPaise }));
-  const quantity = quantityGiven(demerger, sumOf(old.lots, (lot) => lot.quantity));
-  received.lots = [...received.lots, ...shareOut(moved, quantity)].sort((a, b) => a.boughtOn.localeCompare(b.boughtOn));
-}
-
-/** `quantity` whole shares in place of the ones in `lots`, in proportion. The total cost stays the same. */
-function shareOut(lots: Lot[], quantity: number): Lot[] {
-  const total = sumOf(lots, (lot) => lot.quantity);
-  const result: Lot[] = [];
-  let sharesBefore = 0;
-  let given = 0;
-  let unplacedPaise = 0;
-  for (const lot of lots) {
-    sharesBefore += lot.quantity;
-    const next = Math.floor((sharesBefore * quantity) / total);
-    const costPaise = lot.costPaise + unplacedPaise;
-    // A lot too small for a whole share leaves its cost to the next one. The last always gets a share.
-    if (next === given) unplacedPaise = costPaise;
-    else {
-      result.push({ ...lot, quantity: next - given, costPaise });
-      unplacedPaise = 0;
-    }
-    given = next;
-  }
-  return result;
-}
-
-function takeOldest(lots: Lot[], quantity: number): number {
-  let left = quantity;
-  let costPaise = 0;
-  while (left > 0) {
-    const lot = lots[0];
-    if (!lot) throw new Error("More shares were sold than held, which the Portfolio file refuses to save");
-    const taken = Math.min(left, lot.quantity);
-    const takenPaise = Math.round(lot.costPaise * (taken / lot.quantity));
-    costPaise += takenPaise;
-    left -= taken;
-    // The rounding stays with the shares that are left, so no paisa is lost.
-    if (taken === lot.quantity) lots.shift();
-    else lots[0] = { ...lot, quantity: lot.quantity - taken, costPaise: lot.costPaise - takenPaise };
-  }
-  return costPaise;
+  return { owned, sold };
 }
 
 function priceHolding(
