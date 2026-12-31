@@ -36,3 +36,4 @@ Issues for the front-end in `web/`. Conventions are in [../README.md](../README.
 | 0061 | [Record Corporate Actions and dividends in a Portfolio](0061-portfolio-corporate-actions-and-dividends.md) | AFK  | 0060       |
 | 0062 | [Show realised gains by financial year](0062-portfolio-realised-gains-by-year.md) | AFK  | 0061       |
 | 0063 | [Show a Portfolio's monthly Rebalance Plan](0063-rebalance-plan.md) | HITL | 0056, 0061 |
+| 0064 | [Track a Portfolio's daily NAV](0064-portfolio-daily-nav.md) | AFK  | 0061       |
