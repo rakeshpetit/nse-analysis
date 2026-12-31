@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 type: AFK
 blocked_by: []
 ---
@@ -19,7 +19,7 @@ A `/portfolio` page where the user types in what happened to their real money. T
 
 ### What is entered
 
-- **A day's trades:** one or more purchases and sales (Security, quantity, price), then that day's charges by type, as printed on the contract note: brokerage, STT, exchange and SEBI fees, GST, stamp duty, other.
+- **A day's trades:** one or more purchases and sales (Security, quantity, price), then that day's charges by type, as printed on the contract note: brokerage, exchange transaction charges, clearing charges, CGST, SGST, IGST, STT, SEBI turnover fees, stamp duty, other.
 - **Other charges**, such as DP charges and account fees, on their own date, with an optional Security.
 - **Cash:** money added to the Portfolio or taken out of it. The Portfolio keeps its own cash balance, because the broker's also covers the user's other investments.
 
@@ -32,18 +32,20 @@ A `/portfolio` page where the user types in what happened to their real money. T
 - An entry can be dated in the past. Everything after it is worked out again.
 - A Security is picked from those the pipeline knows. The event stores its Security ID and its symbol that day.
 
-The contract note's fields are a guess until the user enters their first real one. Adjust them then.
+The charge types are the lines of the user's own contract note, in its order. A charge the note doesn't list goes under "other".
+
+A contract note doesn't say which of a day's trades came first, so a day counts as a whole: shares bought and money added that day can be used that day. An edit or deletion that would leave a later sale without its shares is refused too.
 
 ## Acceptance criteria
 
-- [ ] A day with several trades and one set of charges can be entered in one go
-- [ ] Cash and quantities held are worked out from the events, never stored
-- [ ] Tests cover the split of charges adding up to the paisa, a sale of more than is held, a back-dated entry, and an edit and a deletion that keep the earlier version
-- [ ] Without `PORTFOLIO_FILE`, `/portfolio` is a 404 and there is no link to it
-- [ ] With a path to a missing file, nothing is created until the user asks
-- [ ] The Portfolio file is gitignored and is not in the Docker image
-- [ ] The connection to the pipeline's tables is still read-only
-- [ ] `web/README.md` covers `PORTFOLIO_FILE`
+- [x] A day with several trades and one set of charges can be entered in one go
+- [x] Cash and quantities held are worked out from the events, never stored
+- [x] Tests cover the split of charges adding up to the paisa, a sale of more than is held, a back-dated entry, and an edit and a deletion that keep the earlier version
+- [x] Without `PORTFOLIO_FILE`, `/portfolio` is a 404 and there is no link to it
+- [x] With a path to a missing file, nothing is created until the user asks
+- [x] The Portfolio file is gitignored and is not in the Docker image
+- [x] The connection to the pipeline's tables is still read-only
+- [x] `web/README.md` covers `PORTFOLIO_FILE`
 
 ## Out of scope
 

@@ -15,6 +15,20 @@ export DATABASE_URL=postgres://localhost/nse_pipeline
 The database must already hold pipeline data: from `pipeline/`, run `yarn migrate`, `yarn fetch`
 and `yarn build` (or `yarn daily`).
 
+### Portfolio
+
+`/portfolio` records real money in one SQLite file ([ADR 0008](../docs/adr/0008-portfolio-in-its-own-sqlite-file.md)).
+It only exists where `PORTFOLIO_FILE` gives that file's path:
+
+```sh
+export PORTFOLIO_FILE="$(git rev-parse --show-toplevel)/portfolio/portfolio.sqlite"
+```
+
+- Without it, `/portfolio` is a 404 and nothing links to it. Never set it on the public server: there is no login.
+  `yarn start` also answers other machines on your network, so with it set use `HOST=127.0.0.1 yarn start`.
+- With no file at the path, the page offers to start a new Portfolio and creates nothing until asked.
+- `portfolio/` is gitignored and outside the Docker image, so nothing backs it up, and `git clean -fdx` deletes it.
+
 ## Commands
 
 Run from `web/`:
@@ -27,12 +41,15 @@ Run from `web/`:
 | `yarn test`      | vitest. Needs a local Postgres; each test file creates and drops its own database, migrated with `../pipeline/migrations`. |
 | `yarn typecheck` | `react-router typegen` then `tsc --noEmit`.                           |
 
+Use `yarn test <file>` for one file, not `yarn vitest`: that runs the pipeline's copy of vitest, and the cache
+they share then makes `yarn test` fail (`node_modules/.bin/vitest --clearCache` fixes it).
+
 `TEST_ADMIN_URL` overrides the database used to create test databases
 (default `postgres://localhost/postgres`).
 
 ## Layout
 
-- `app/data.server.ts`: the data-access module. Every query lives here, and its connections are
+- `app/data.server.ts`: the data-access module. Every query of the pipeline's database lives here, and its connections are
   opened with `default_transaction_read_only=on`, so a write fails. The pipeline stays the only writer.
 - `app/routes/`: one file per page. `/` is the Top 30 Securities by Market Cap on the latest Trading Day, with each company's name (the symbol where none is known).
 - `app/screens.ts`: each Screen's limits, ranking Factor and direction, which values a page can filter by, and how many Securities it can show. Changing one needs no rebuild.
@@ -40,9 +57,12 @@ Run from `web/`:
 - `app/routes/backtest.tsx`: `/screens/:slug/backtest`, linked from each Screen with its changed limits, runs a Backtest of that Screen on request and stores nothing. `?start=`, `?end=`, `?stocks=`, `?exitRank=` (empty for none), `?trimLimit=` (a percentage, none by default; [#0057](../issues/web/0057-trim-oversized-holdings.md)) and `?seed=` change its settings; the URL leaves out the ones at their default, and an invalid one is explained on the page. The Screen's filters only decide what is bought: Exit Limits, such as `?exitMaxVolatility=60` or `?exitAboveMa=100` (`app/exitLimits.ts`), decide what is sold besides rank ([#0053](../issues/web/0053-optional-exit-rules.md)). The trading rules ([#0040](../issues/web/0040-backtest-a-screen.md)) are in `app/backtest.ts`, which makes no queries itself: `backtestMarket` in the data-access module gives it ranks, prices and Adjustment Factors.
 - `app/routes/company.tsx`: `/companies/:symbol`, headed by the company's name (the symbol where none is known; the symbol is shown beneath a name), one Security's Adjusted close as a `lightweight-charts` line (`app/PriceChart.tsx`) with Adjusted daily volume as a histogram pane beneath it, with 3M/6M/1Y/3Y/5Y/All ranges (`?range=`, default 1Y) counted from the latest Trading Day in the database, or between `?start=` and `?end=` (`app/chartDates.ts`; an end alone shows the year up to it). Stock links from a Screen pass its Trading Day as `end`, and those from a Backtest pass the day that purchase was made and the day it was sold (the Backtest's end if it never was). The symbol is the Security's current one; an unknown or retired symbol is a 404.
 - `app/routes/market-health.tsx`: `/market-health` shows, for the liquid part of the Universe (Median Turnover 1y of at least ₹1 crore that day), the share above each of MA 20/50/100/200, advances and declines against the previous Adjusted close, and the share with a positive 1-year return: the latest day's values, then three charts (`app/MarketChart.tsx`) with the same 3M/6M/1Y ranges. It only covers days that have Factors.
+- `app/routes/portfolio.tsx` and `portfolio-entry.tsx`: `/portfolio` shows a Portfolio's cash, the quantities held and every entry; `/portfolio/entries/new?kind=trades` (or `cash`, `charge`) and `/portfolio/entries/:id` add, edit and delete one ([#0058](../issues/web/0058-record-portfolio-transactions.md)). Both open the file through `app/portfolioAccess.server.ts`, which makes them a 404 without `PORTFOLIO_FILE`.
+- `app/portfolioFile.server.ts`: the only module that opens the Portfolio file. An entry is stored as JSON, and each edit or deletion adds a version. The file has a schema version (`user_version`).
+- `app/portfolio.ts`: works out cash and quantities from the entries, and splits a day's charges across its trades. `app/portfolioForm.ts` reads a submitted entry. Money is in whole paise and trade prices in ten-thousandths of a rupee (`app/money.ts`), so nothing is rounded by floating point.
 - `app/DatePicker.tsx`: the calendar for the Screen page's Trading Day and the start and end dates of the Backtest and company pages. Only Trading Days can be picked. Without JavaScript each falls back to a plain browser control.
 - `app/format.ts`: Indian digit grouping (`18,07,135 Cr`) and signed percentages.
-- `test/`: data-access tests against a real, migrated Postgres.
+- `test/`: data-access tests against a real, migrated Postgres, and Portfolio tests against temporary files.
 
 A pipeline schema change can break the queries; the tests run against the pipeline's migrations so
 that shows up as a failure here.

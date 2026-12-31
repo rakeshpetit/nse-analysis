@@ -6,7 +6,7 @@ import type { ExitLimits } from "./exitLimits";
 import { checkLimits, describeBrokenLimits, describeFailedLimit, shortWindowName, type RankingFactor, type Screen } from "./screens";
 
 /**
- * Every query the web app makes lives in this module (ADR 0004). It reads the pipeline's
+ * Every query of the pipeline's database lives in this module (ADR 0004). It reads the pipeline's
  * tables and never writes: connections are opened with default_transaction_read_only=on.
  */
 export type Db = pg.Pool;
@@ -166,6 +166,33 @@ export async function tradingDays(db: Db): Promise<string[]> {
      SELECT day::text AS day FROM days WHERE day IS NOT NULL`,
   );
   return rows.map((r) => r.day);
+}
+
+export interface SecuritySymbol {
+  symbol: string;
+  /** Company name; the symbol where none is known. */
+  name: string;
+}
+
+/** Every symbol a Security has had, retired ones too. */
+export async function securitySymbols(db: Db): Promise<SecuritySymbol[]> {
+  const { rows } = await db.query<SecuritySymbol>(
+    `SELECT DISTINCT s.symbol, COALESCE(n.name, s.symbol) AS name
+     FROM core.security_symbol s
+     LEFT JOIN core.security_name n ON n.security_id = s.security_id
+     ORDER BY s.symbol`,
+  );
+  return rows;
+}
+
+/** The Security that had this symbol on a date (YYYY-MM-DD); null when none did. */
+export async function securityIdOn(db: Db, symbol: string, date: string): Promise<string | null> {
+  const { rows } = await db.query<{ security_id: string }>(
+    `SELECT security_id FROM core.security_symbol
+     WHERE symbol = $1 AND from_date <= $2::date AND to_date > $2::date`,
+    [symbol, date],
+  );
+  return rows[0]?.security_id ?? null;
 }
 
 export interface ScreenedSecurity {

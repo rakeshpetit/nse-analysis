@@ -1,11 +1,12 @@
 import { Link } from "react-router";
 import { getDb, topSecurities } from "../data.server";
 import { changeDirection, formatChange, formatCrore, formatPrice } from "../format";
+import { portfolioPath } from "../portfolioFile.server";
 import type { Route } from "./+types/home";
 import styles from "./table.module.css";
 
 export async function loader() {
-  return topSecurities(getDb());
+  return { ...(await topSecurities(getDb())), hasPortfolio: portfolioPath() !== null };
 }
 
 export function meta() {
@@ -13,13 +14,19 @@ export function meta() {
 }
 
 export default function Home({ loaderData }: Route.ComponentProps) {
-  const { tradeDate, securities } = loaderData;
+  const { tradeDate, securities, hasPortfolio } = loaderData;
 
   return (
     <main className="page">
       <h1>Top 30 Securities</h1>
       <p>
         <Link to="/screens">Screens</Link> · <Link to="/market-health">Market Health</Link>
+        {hasPortfolio && (
+          <>
+            {" · "}
+            <Link to="/portfolio">Portfolio</Link>
+          </>
+        )}
       </p>
       {securities.length === 0 ? (
         <p>

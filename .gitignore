@@ -6,3 +6,5 @@ reference/corporate-actions/*.json
 reference/symbol-changes/*.csv
 reference/name-changes/
 reference/equity-list/
+# docs/adr/0008-portfolio-in-its-own-sqlite-file.md
+/portfolio/

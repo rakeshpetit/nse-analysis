@@ -7,4 +7,6 @@ export default [
   route("screens/:slug", "routes/screen.tsx"),
   route("screens/:slug/backtest", "routes/backtest.tsx"),
   route("market-health", "routes/market-health.tsx"),
+  route("portfolio", "routes/portfolio.tsx"),
+  route("portfolio/entries/:id", "routes/portfolio-entry.tsx"),
 ] satisfies RouteConfig;
